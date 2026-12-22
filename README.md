@@ -1,0 +1,52 @@
+<img src="docs/marca/capa.png" alt="magpie: Guarda e acha as suas referências." width="100%">
+
+**O Magpie guarda e encontra imagens, vídeos, áudios, fontes e modelos 3D.** Você solta o arquivo, organiza se quiser e acha depois pelo que ele mostra, mesmo sem etiqueta.
+
+A pega é preta e branca, com azul nas asas, e tem fama de juntar objetos brilhantes.
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/mosaico-escuro.svg"><img src="docs/marca/icones/mosaico-claro.svg" width="20" height="20" alt=""></picture>&nbsp; O que ele vai fazer
+
+| Parte | O que faz |
+| :- | :- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/importar-escuro.svg"><img src="docs/marca/icones/importar-claro.svg" width="20" height="20" alt=""></picture> **Guardar** | Soltar, colar, trazer do Firefox ou do Eagle |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/pasta-escuro.svg"><img src="docs/marca/icones/pasta-claro.svg" width="20" height="20" alt=""></picture> **Organizar** | Pastas, pastas inteligentes, etiquetas e notas |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/significado-escuro.svg"><img src="docs/marca/icones/significado-claro.svg" width="20" height="20" alt=""></picture> **Encontrar** | "gatos" acha fotos de gatos que não têm essa palavra em lugar nenhum |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/mosaico-escuro.svg"><img src="docs/marca/icones/mosaico-claro.svg" width="20" height="20" alt=""></picture> **Ver** | Mosaico, grade e lista, com prévia de cada tipo |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/codigo-escuro.svg"><img src="docs/marca/icones/codigo-claro.svg" width="20" height="20" alt=""></picture> **Trabalhar com o seu agente** | Uma CLI diz ao agente de IA o que você selecionou |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/lixeira-escuro.svg"><img src="docs/marca/icones/lixeira-claro.svg" width="20" height="20" alt=""></picture> **Proteger** | Lixeira de 30 dias, com aviso se uma página usa o arquivo |
+
+Tudo fica no seu computador.
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
+
+As telas estão desenhadas e aprovadas. O código começa quando o [Rookery](https://github.com/PHMFG/rookery), a base dos apps, passar nos testes. Aqui já estão as regras do projeto e a verificação automática.
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/codigo-escuro.svg"><img src="docs/marca/icones/codigo-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Rodar no seu Mac
+
+Ainda não há app para abrir. Para conferir o repositório:
+
+```bash
+git clone https://github.com/PHMFG/magpie
+```
+
+```bash
+cd magpie && git config core.hooksPath .githooks && cargo xtask verificar
+```
+
+As regras para mudar o código, para pessoas e agentes de IA, estão em [AGENTS.md](AGENTS.md).
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/cor-escuro.svg"><img src="docs/marca/icones/cor-claro.svg" width="20" height="20" alt=""></picture>&nbsp; A marca
+
+Uma cor só, sempre chapada. No claro, a janela inteira é azul. No escuro, o azul fica na placa atrás do nome.
+
+<img src="docs/marca/paleta.png" alt="Azul #005DFF, branco #FFFFFF e azul no escuro #7DA9FF" width="432">
+
+<a href="https://github.com/PHMFG/rookery"><img src="docs/marca/feito-com-rookery.svg" alt="feito com rookery" width="209"></a>
+
+## A família
+
+<table><tr><td width="33%"><a href="https://github.com/PHMFG/rookery"><img src="docs/marca/familia/rookery.png" alt="rookery"></a><br>A base em Rust</td><td width="33%"><a href="https://github.com/PHMFG/magpie"><img src="docs/marca/capa.png" alt="magpie"></a><br>Guarda e acha as suas referências</td><td width="33%"><a href="https://github.com/PHMFG/weaver"><img src="docs/marca/familia/weaver.png" alt="weaver"></a><br>Notas que você tece do seu jeito</td></tr></table>
+
+## Licença
+
+A licença ainda não foi escolhida. Por enquanto, você pode ler o código, mas não tem permissão para usar em outro projeto.
