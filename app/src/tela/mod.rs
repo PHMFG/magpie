@@ -1,6 +1,7 @@
 mod barra;
 mod chegada;
 mod colar;
+mod de_fora;
 mod ferramentas;
 mod gravacao;
 mod inspetor;
@@ -68,6 +69,8 @@ pub struct Tela {
     gravacao: Task<()>,
     saindo: HashSet<Ordem>,
     pergunta: Option<Entity<Dialogo>>,
+    de_fora: Option<Entity<Dialogo>>,
+    lista_a_mostrar: Task<()>,
     menu: Entity<Menu>,
     leitura: Task<()>,
     contagem: Task<()>,
@@ -130,6 +133,8 @@ impl Tela {
             gravacao: Task::ready(()),
             saindo: HashSet::new(),
             pergunta: None,
+            de_fora: None,
+            lista_a_mostrar: Task::ready(()),
             menu: cx.new(|cx| Menu::novo("Ações do item", [], cx)),
             leitura: Task::ready(()),
             contagem: Task::ready(()),
@@ -284,6 +289,7 @@ impl Render for Tela {
             .child(conteudo)
             .child(self.menu.clone())
             .children(self.pergunta.clone())
+            .children(self.de_fora.clone())
             .child(self.avisos.clone())
     }
 }

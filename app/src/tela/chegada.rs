@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,10 +12,11 @@ use rookery::cli::{contar, escrever_numero};
 use rookery::store::{Biblioteca, Erro, PastaId};
 use rookery::ui::{AreaDeSoltar, Aviso, Botao, BotaoDeIcone, Destaque, Icone, Vazio};
 
+use super::de_fora::{dizer_motivo, nome_do};
 use super::{Situacao, Tela};
 use crate::colagem::ImagemColada;
 use crate::endereco::autor;
-use crate::importar::{Falha, Importacao};
+use crate::importar::{DeFora, Importacao};
 use crate::lugar::Lugar;
 
 const ESPERA_PELO_AVISO: Duration = Duration::from_millis(200);
@@ -120,12 +122,16 @@ impl Tela {
         self.importacao = cx.spawn_in(janela, async move |tela, cx| {
             anterior.await;
             let abrindo = cx.background_spawn(async move {
-                Importacao::nova(Biblioteca::abrir(&*pasta, autor())?, &origens, destino)
+                Biblioteca::abrir(&*pasta, autor())
+                    .and_then(|biblioteca| Importacao::nova(biblioteca, &origens, destino))
+                    .map_err(|erro| (erro, origens))
             });
             let _a_janela_fechou = match abrindo.await {
                 Ok(importacao) => acompanhar(&tela, importacao, cx).await,
-                Err(erro) => tela.update_in(cx, |tela, janela, cx| {
+                Err((erro, origens)) => tela.update_in(cx, |tela, janela, cx| {
                     tela.avisar(Aviso::erro(erro.to_string()), janela, cx);
+                    let de_fora = origens.into_iter().map(DeFora::sem_vez).collect();
+                    tela.mostrar_de_fora(de_fora, janela, cx);
                 }),
             };
         });
@@ -164,6 +170,32 @@ impl Tela {
     fn descansar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
         self.ritmo = Ritmo::Parado;
         self.reler(janela, cx);
+    }
+
+    fn encerrar(
+        &mut self,
+        importacao: Importacao,
+        fim: &Fim,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let aviso = resumo(&importacao, fim);
+        let so_cancelou = matches!(fim, Fim::Cancelado) && importacao.falhas().is_empty();
+        let de_fora: Rc<[DeFora]> = importacao.de_fora().into();
+        if de_fora.is_empty() {
+            self.avisar(aviso, janela, cx);
+        } else if so_cancelou {
+            let tela = cx.weak_entity();
+            let aviso = aviso.oferecer("Ver quais", move |janela, cx| {
+                let de_fora = Rc::clone(&de_fora);
+                let _a_tela_fechou =
+                    tela.update(cx, |tela, cx| tela.mostrar_de_fora(de_fora, janela, cx));
+            });
+            self.avisar(aviso, janela, cx);
+        } else {
+            self.avisar(aviso, janela, cx);
+            self.mostrar_de_fora(de_fora, janela, cx);
+        }
     }
 
     pub(super) fn ver_o_que_mudou(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
@@ -258,7 +290,7 @@ async fn acompanhar(
         cx.background_executor().timer(ESPERA_PELO_AVISO).await;
     }
     tela.update_in(cx, |tela, janela, cx| {
-        tela.avisar(resumo(&importacao, &fim), janela, cx);
+        tela.encerrar(importacao, &fim, janela, cx);
     })
 }
 
@@ -298,37 +330,21 @@ fn resumo(importacao: &Importacao, fim: &Fim) -> Aviso {
         "arquivo guardado",
         "arquivos guardados",
     );
+    let de_fora = escrever_numero(importacao.quantos_de_fora());
     match (fim, importacao.falhas()) {
-        (Fim::Impedido(erro), _) => Aviso::erro(format!("{guardados} antes de parar: {erro}")),
-        (Fim::Cancelado, _) => {
-            let fora = importacao.total() - importacao.feitos();
-            Aviso::novo(format!(
-                "Cancelado. {guardados}, {} de fora.",
-                escrever_numero(fora)
-            ))
-        }
+        (Fim::Impedido(erro), _) => Aviso::erro(format!(
+            "{guardados} antes de parar, {de_fora} de fora: {erro}"
+        )),
+        (Fim::Cancelado, _) => Aviso::novo(format!("Cancelado. {guardados}, {de_fora} de fora.")),
         (Fim::Completo, []) if importacao.total() == 0 => {
             Aviso::novo("Não havia arquivos para guardar.")
         }
         (Fim::Completo, []) => Aviso::novo(format!("{guardados}.")),
-        (Fim::Completo, [primeira, outras @ ..]) => {
-            Aviso::erro(format!("{guardados}. {}", dizer_falhas(primeira, outras)))
-        }
-    }
-}
-
-fn dizer_falhas(primeira: &Falha, outras: &[Falha]) -> String {
-    let nome = primeira
-        .caminho
-        .file_name()
-        .unwrap_or(primeira.caminho.as_os_str())
-        .to_string_lossy();
-    match outras.len() {
-        0 => format!("{nome} ficou de fora: {}", primeira.erro),
-        mais => format!(
-            "{nome} e mais {} ficaram de fora: {}",
-            escrever_numero(mais),
-            primeira.erro
-        ),
+        (Fim::Completo, [falha]) => Aviso::erro(format!(
+            "{guardados}. {} ficou de fora: {}",
+            nome_do(&falha.caminho),
+            dizer_motivo(falha)
+        )),
+        (Fim::Completo, _) => Aviso::erro(format!("{guardados}, {de_fora} de fora.")),
     }
 }
