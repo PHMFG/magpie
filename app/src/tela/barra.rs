@@ -4,8 +4,8 @@ use gpui::{Context, IntoElement, ParentElement, Styled, div, px};
 use rookery::cli::{escrever_bytes, escrever_numero};
 use rookery::tokens::{espaco, texto};
 use rookery::ui::{
-    BotaoDeIcone, ComTema, Estado, Icone, ItemDeNavegacao, Moldura, Onde, Placa, Texto,
-    TituloDeGrupo,
+    BotaoDeIcone, ComTema, Estado, Icone, ItemDeNavegacao, ItensArrastados, Moldura, Onde, Placa,
+    Texto, TituloDeGrupo,
 };
 
 use super::Tela;
@@ -21,11 +21,12 @@ pub fn placa(cx: &mut Context<Tela>) -> Placa {
     )
 }
 
-const LUGARES: [(Lugar, Icone, &str); 4] = [
+const LUGARES: [(Lugar, Icone, &str); 5] = [
     (Lugar::Tudo, Icone::Biblioteca, "Tudo"),
     (Lugar::Entrada, Icone::Entrada, "Entrada"),
     (Lugar::Recentes, Icone::Recente, "Recentes"),
     (Lugar::SemEtiqueta, Icone::Etiqueta, "Sem etiqueta"),
+    (Lugar::Lixeira, Icone::Lixeira, "Lixeira"),
 ];
 
 pub fn preencher(
@@ -37,10 +38,19 @@ pub fn preencher(
     let ligar = |item: ItemDeNavegacao, lugar: Lugar| {
         let item = item
             .estado(Estado::from(lugar == retrato.lugar))
-            .ao_clicar(cx.listener(move |tela, _, janela, cx| tela.ir_para(lugar, janela, cx)))
-            .ao_soltar(cx.listener(move |tela, soltos: &[PathBuf], janela, cx| {
+            .ao_clicar(cx.listener(move |tela, _, janela, cx| tela.ir_para(lugar, janela, cx)));
+        let item = match lugar {
+            Lugar::Lixeira => item
+                .ao_receber(cx.listener(|tela, _: &ItensArrastados, janela, cx| {
+                    tela.mover_escolhidos(janela, cx);
+                }))
+                .ao_soltar(cx.listener(|tela, _: &[PathBuf], janela, cx| {
+                    tela.recusar_na_lixeira(janela, cx);
+                })),
+            _ => item.ao_soltar(cx.listener(move |tela, soltos: &[PathBuf], janela, cx| {
                 tela.trazer(soltos.to_vec(), lugar.destino(), janela, cx);
-            }));
+            })),
+        };
         match contagens.and_then(|contagens| contagens.do_lugar(lugar)) {
             Some(itens) => item.contagem(escrever_numero(itens)),
             None => item,

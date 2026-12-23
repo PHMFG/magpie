@@ -16,6 +16,7 @@ pub struct PastaNaBarra {
 }
 
 pub struct Retrato {
+    pub visto: u64,
     pub lugar: Lugar,
     pub titulo: String,
     pub lista: Arc<Lista>,
@@ -25,11 +26,12 @@ pub struct Retrato {
 impl Retrato {
     pub fn ler(pasta: &Path, pedido: Lugar, nomes: Arc<Nomes>) -> Result<Self, Erro> {
         let leitor = Leitor::abrir(pasta)?;
-        nomes.por_em_dia(&leitor)?;
+        let visto = nomes.por_em_dia(&leitor)?;
         let pastas = leitor.pastas()?;
         let (lugar, titulo) = lugar_que_existe(pedido, &pastas);
         let entradas = leitor.procurar(&lugar.consulta())?;
         Ok(Self {
+            visto,
             lugar,
             titulo,
             lista: Arc::new(Lista::nova(entradas, nomes, leitor)),
@@ -42,6 +44,7 @@ pub struct Contagens {
     pub tudo: usize,
     pub entrada: usize,
     pub sem_etiqueta: usize,
+    pub lixeira: usize,
     pub pastas: HashMap<PastaId, usize>,
     pub bytes: u64,
 }
@@ -59,6 +62,7 @@ impl Contagens {
             tudo: contar(Lugar::Tudo)?,
             entrada: contar(Lugar::Entrada)?,
             sem_etiqueta: contar(Lugar::SemEtiqueta)?,
+            lixeira: contar(Lugar::Lixeira)?,
             pastas,
             bytes: leitor.resumo()?.bytes,
         })
@@ -70,6 +74,7 @@ impl Contagens {
             Lugar::Entrada => Some(self.entrada),
             Lugar::Recentes => None,
             Lugar::SemEtiqueta => Some(self.sem_etiqueta),
+            Lugar::Lixeira => Some(self.lixeira),
             Lugar::Pasta(pasta) => self.pastas.get(&pasta).copied(),
         }
     }
@@ -81,6 +86,7 @@ fn lugar_que_existe(pedido: Lugar, pastas: &[Pasta]) -> (Lugar, String) {
         Lugar::Entrada => "Entrada",
         Lugar::Recentes => "Recentes",
         Lugar::SemEtiqueta => "Sem etiqueta",
+        Lugar::Lixeira => "Lixeira",
         Lugar::Pasta(id) => match pastas.iter().find(|pasta| pasta.id == id) {
             Some(pasta) => &pasta.nome,
             None => return lugar_que_existe(Lugar::Tudo, pastas),

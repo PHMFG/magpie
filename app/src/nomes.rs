@@ -42,18 +42,19 @@ impl Nomes {
         Ok(())
     }
 
-    pub fn por_em_dia(&self, leitor: &Leitor) -> Result<(), Erro> {
+    pub fn por_em_dia(&self, leitor: &Leitor) -> Result<u64, Erro> {
         let agora = leitor.ultima_mudanca()?;
         let antes = self.visto.swap(agora, Ordering::AcqRel);
         if antes == agora || self.nenhum() {
-            return Ok(());
+            return Ok(agora);
         }
         let mudancas = leitor.mudancas_desde(antes)?;
         if mudancas
             .iter()
             .any(|mudanca| mudanca.acao == Acao::Restaurou)
         {
-            return self.reler_todos(leitor);
+            self.reler_todos(leitor)?;
+            return Ok(agora);
         }
         let mudados: HashSet<ItemId> = mudancas.iter().filter_map(|mudanca| mudanca.item).collect();
         for item in mudados {
@@ -63,7 +64,7 @@ impl Nomes {
                 Err(erro) => return Err(erro),
             }
         }
-        Ok(())
+        Ok(agora)
     }
 
     fn nenhum(&self) -> bool {

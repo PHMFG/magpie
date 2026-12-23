@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rookery::store::{Consulta, PastaId, Regra};
+use rookery::store::{self, Consulta, PastaId, Regra};
 
 const RECENTE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -10,6 +10,7 @@ pub enum Lugar {
     Entrada,
     Recentes,
     SemEtiqueta,
+    Lixeira,
     Pasta(PastaId),
 }
 
@@ -21,6 +22,10 @@ impl Lugar {
             Self::Entrada => tudo.com(Regra::SemPasta),
             Self::Recentes => tudo.com(Regra::GuardadoDesde(milissegundos_atras(RECENTE))),
             Self::SemEtiqueta => tudo.com(Regra::SemEtiqueta),
+            Self::Lixeira => Consulta {
+                lugar: store::Lugar::Lixeira,
+                ..tudo
+            },
             Self::Pasta(pasta) => tudo.com(Regra::Pasta(pasta)),
         }
     }
@@ -28,7 +33,7 @@ impl Lugar {
     pub const fn destino(self) -> Option<PastaId> {
         match self {
             Self::Pasta(pasta) => Some(pasta),
-            Self::Tudo | Self::Entrada | Self::Recentes | Self::SemEtiqueta => None,
+            Self::Tudo | Self::Entrada | Self::Recentes | Self::SemEtiqueta | Self::Lixeira => None,
         }
     }
 }
