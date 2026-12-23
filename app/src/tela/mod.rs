@@ -1,14 +1,15 @@
 mod barra;
+mod chegada;
 mod ferramentas;
 mod inspetor;
 mod leitura;
 mod primeira_vez;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Render, Styled, Task, Window, div,
 };
 use rookery::store::Erro;
@@ -17,8 +18,9 @@ use rookery::ui::{
     PorCima, Quebra, Vazio, trocar_modo,
 };
 
+use self::chegada::{Arraste, Ritmo};
 use crate::endereco::Endereco;
-use crate::janela::modo_do_sistema;
+use crate::janela::{Importar, modo_do_sistema};
 use crate::lista::Nenhuma;
 use crate::lugar::Lugar;
 use crate::nomes::Nomes;
@@ -37,6 +39,12 @@ enum Situacao {
     Parada(Erro),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AvisoNaTela {
+    Andamento,
+    Outro,
+}
+
 pub struct Tela {
     endereco: Arc<Endereco>,
     pasta: Option<Arc<Path>>,
@@ -48,6 +56,11 @@ pub struct Tela {
     foco: FocusHandle,
     mosaico: Entity<Mosaico>,
     avisos: Entity<Avisos>,
+    aviso: AvisoNaTela,
+    importacao: Task<()>,
+    ritmo: Ritmo,
+    esperando_a_biblioteca: Vec<PathBuf>,
+    arraste: Arraste,
     leitura: Task<()>,
     contagem: Task<()>,
     espera: Task<()>,
@@ -97,6 +110,11 @@ impl Tela {
             foco,
             mosaico,
             avisos: cx.new(Avisos::novos),
+            aviso: AvisoNaTela::Outro,
+            importacao: Task::ready(()),
+            ritmo: Ritmo::Parado,
+            esperando_a_biblioteca: Vec::new(),
+            arraste: Arraste::Nenhum,
             leitura: Task::ready(()),
             contagem: Task::ready(()),
             espera: Task::ready(()),
@@ -113,6 +131,20 @@ impl Tela {
     }
 
     fn avisar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+        self.aviso = AvisoNaTela::Outro;
+        self.avisos
+            .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
+    }
+
+    fn outro_aviso_aberto(&self, cx: &App) -> bool {
+        self.aviso == AvisoNaTela::Outro && self.avisos.read(cx).aberto()
+    }
+
+    fn avisar_andamento(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.outro_aviso_aberto(cx) {
+            return;
+        }
+        self.aviso = AvisoNaTela::Andamento;
         self.avisos
             .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
     }
@@ -149,10 +181,11 @@ impl Tela {
                     ))
                     .into_any_element()
             }
-            Situacao::Aberta(retrato) if retrato.lista.quantos() == 0 => {
-                Vazio::novo(Icone::Importar, "Nada aqui ainda", "Este lugar está vazio.")
-                    .into_any_element()
-            }
+            Situacao::Aberta(retrato) if retrato.lista.quantos() == 0 => self
+                .area_de_soltar(cx)
+                .child(chegada::convite(cx))
+                .into_any_element(),
+            _ if self.arraste == Arraste::Arquivos => self.mosaico_com_arquivos_em_cima(cx),
             _ => self.mosaico.clone().into_any_element(),
         }
     }
@@ -190,9 +223,12 @@ impl Tela {
         }
         moldura = moldura.ferramenta(ferramentas::titulo(retrato, cx));
         if quebra == Quebra::Compacta {
-            return moldura;
+            return moldura.ferramenta(chegada::icone_de_importar(cx));
         }
-        ferramentas.into_iter().fold(moldura, Moldura::ferramenta)
+        ferramentas
+            .into_iter()
+            .fold(moldura, Moldura::ferramenta)
+            .ferramenta(chegada::botao_de_importar(cx))
     }
 
     fn barra_escondida(&self, quebra: Quebra) -> bool {
@@ -206,14 +242,18 @@ impl Tela {
 
 impl Render for Tela {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.conferir_arraste(cx);
         let conteudo = match self.situacao {
             Situacao::PrimeiraVez => primeira_vez::desenhar(janela, cx).into_any_element(),
             _ => self.moldura(janela, cx).into_any_element(),
         };
-        div()
+        Self::perceber_arquivos(div(), cx)
             .relative()
             .size_full()
             .track_focus(&self.foco)
+            .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
+                tela.escolher_arquivos(janela, cx);
+            }))
             .child(conteudo)
             .child(self.avisos.clone())
     }

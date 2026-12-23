@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{AnyWindowHandle, HeadlessAppContext, px, size};
+use gpui::{
+    AnyWindowHandle, ExternalPaths, FileDropEvent, HeadlessAppContext, Pixels, PlatformInput,
+    Point, point, px, size,
+};
 use magpie::{APP, Endereco, Vigilia, preparar, raiz};
 use rookery::cli::criar_amostra;
 use rookery::store::{Autor, Biblioteca, ItemId};
@@ -14,6 +17,10 @@ const VOLTAS: usize = 60;
 const ESPERA: Duration = Duration::from_millis(5);
 const PASSO: Duration = Duration::from_millis(100);
 const ITENS_DA_AMOSTRA: usize = 2_481;
+const ARQUIVOS_SOLTOS: usize = 480;
+const PASSOS_ATE_O_MEIO: usize = 60;
+const MEIO_DO_PAINEL: Point<Pixels> = point(px(600.0), px(400.0));
+const MODOS: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
 const JANELAS: [(&str, f32, f32); 3] = [
     ("larga", 1440.0, 900.0),
     ("estreita", 760.0, 700.0),
@@ -53,7 +60,7 @@ fn guardar_fotos(fotos: &Path, provisoria: &Path) -> Resultado<()> {
     Ok(())
 }
 
-fn fotografar(provisoria: &Path, saida: &str) -> Resultado<()> {
+fn sem_janela() -> Resultado<HeadlessAppContext> {
     let letras = gpui_platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(letras, Arc::new(()), || {
         gpui_platform::current_headless_renderer()
@@ -61,42 +68,130 @@ fn fotografar(provisoria: &Path, saida: &str) -> Resultado<()> {
     cx.allow_parking();
     cx.update(|cx| preparar(Modo::Claro, cx))?;
     cx.update(|cx| trocar_movimento(cx, Movimento::Reduzido));
+    Ok(cx)
+}
+
+fn abrir_janela(
+    provisoria: &Path,
+    (largura, altura): (f32, f32),
+    cx: &mut HeadlessAppContext,
+) -> Resultado<AnyWindowHandle> {
+    let endereco = Endereco::provisorio(provisoria);
+    let janela = cx.open_window(size(px(largura), px(altura)), |janela, cx| {
+        raiz(endereco, Vigilia::Desligada, janela, cx)
+    })?;
+    Ok(janela.into())
+}
+
+fn nos_dois_modos(
+    janela: AnyWindowHandle,
+    saida: &str,
+    cx: &mut HeadlessAppContext,
+    mut arrumar: impl FnMut(&mut HeadlessAppContext) -> Resultado<()>,
+) -> Resultado<()> {
+    for (modo, nome) in MODOS {
+        cx.update(|cx| trocar_modo(cx, modo));
+        assentar(janela, cx)?;
+        arrumar(cx)?;
+        cx.capture_screenshot(janela)?
+            .save(format!("{saida}-{nome}.png"))?;
+    }
+    Ok(())
+}
+
+fn fotografar(provisoria: &Path, saida: &str) -> Resultado<()> {
+    let mut cx = sem_janela()?;
     for (tamanho, largura, altura) in JANELAS {
-        let endereco = Endereco::provisorio(provisoria);
-        let janela = cx
-            .open_window(size(px(largura), px(altura)), |janela, cx| {
-                raiz(endereco, Vigilia::Desligada, janela, cx)
-            })?
-            .into();
-        for (modo, nome) in [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")] {
-            cx.update(|cx| trocar_modo(cx, modo));
-            assentar(janela, &mut cx)?;
-            cx.capture_screenshot(janela)?
-                .save(format!("{saida}-{tamanho}-{nome}.png"))?;
+        let janela = abrir_janela(provisoria, (largura, altura), &mut cx)?;
+        nos_dois_modos(janela, &format!("{saida}-{tamanho}"), &mut cx, |_| Ok(()))?;
+    }
+    Ok(())
+}
+
+fn passar_com_arquivos(
+    janela: AnyWindowHandle,
+    arquivos: &[PathBuf],
+    cx: &mut HeadlessAppContext,
+) -> Resultado<()> {
+    let entrou = FileDropEvent::Entered {
+        position: MEIO_DO_PAINEL,
+        paths: ExternalPaths(arquivos.iter().cloned().collect()),
+    };
+    cx.update_window(janela, |_, janela, cx| {
+        janela.dispatch_event(PlatformInput::FileDrop(entrou), cx);
+    })?;
+    Ok(())
+}
+
+fn soltar(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Resultado<()> {
+    let soltou = FileDropEvent::Submit {
+        position: MEIO_DO_PAINEL,
+    };
+    cx.update_window(janela, |_, janela, cx| {
+        janela.dispatch_event(PlatformInput::FileDrop(soltou), cx);
+    })?;
+    Ok(())
+}
+
+fn fotografar_importacao(provisoria: &Path, saida: &str) -> Resultado<()> {
+    let arquivos = (0..ARQUIVOS_SOLTOS)
+        .map(|numero| {
+            let caminho = provisoria.join(format!("nota {numero}.txt"));
+            std::fs::write(&caminho, numero.to_string())?;
+            Ok(caminho)
+        })
+        .collect::<Resultado<Vec<PathBuf>>>()?;
+    let mut cx = sem_janela()?;
+    let (_, largura, altura) = JANELAS[0];
+    let janela = abrir_janela(provisoria, (largura, altura), &mut cx)?;
+    nos_dois_modos(janela, &format!("{saida}-arrastando"), &mut cx, |cx| {
+        passar_com_arquivos(janela, &arquivos, cx)?;
+        assentar(janela, cx)?;
+        passar_com_arquivos(janela, &arquivos, cx)?;
+        assentar(janela, cx)
+    })?;
+    nos_dois_modos(janela, &format!("{saida}-guardando"), &mut cx, |cx| {
+        passar_com_arquivos(janela, &arquivos, cx)?;
+        soltar(janela, cx)?;
+        for _ in 0..PASSOS_ATE_O_MEIO {
+            cx.background_executor().tick();
         }
+        cx.update_window(janela, |_, janela, _| janela.refresh())?;
+        Ok(())
+    })
+}
+
+fn com_amostra(provisoria: &Path) -> Resultado<()> {
+    let endereco = Endereco::provisorio(provisoria);
+    if endereco.achar().is_none() {
+        let autor = Autor::terminal(APP);
+        criar_amostra(&endereco.criar()?, autor, ITENS_DA_AMOSTRA, &|_, _| {})?;
     }
     Ok(())
 }
 
 fn main() -> Resultado<()> {
     let argumentos: Vec<String> = std::env::args().skip(1).collect();
+    let argumentos: Vec<&str> = argumentos.iter().map(String::as_str).collect();
     let provisoria = tempfile::tempdir()?;
     match argumentos.as_slice() {
         [saida] => fotografar(provisoria.path(), saida),
-        [saida, opcao] if opcao == "--amostra" => {
-            let biblioteca = Endereco::provisorio(provisoria.path()).criar()?;
-            criar_amostra(
-                &biblioteca,
-                Autor::terminal(APP),
-                ITENS_DA_AMOSTRA,
-                &|_, _| {},
-            )?;
+        [saida, "--vazia"] => {
+            Endereco::provisorio(provisoria.path()).criar()?;
             fotografar(provisoria.path(), saida)
+        }
+        [saida, "--amostra", amostra] => {
+            com_amostra(amostra.as_ref())?;
+            fotografar(amostra.as_ref(), saida)
+        }
+        [saida, "--amostra", amostra, "importar"] => {
+            com_amostra(amostra.as_ref())?;
+            fotografar_importacao(amostra.as_ref(), saida)
         }
         [saida, fotos] => {
             guardar_fotos(fotos.as_ref(), provisoria.path())?;
             fotografar(provisoria.path(), saida)
         }
-        _ => Err("use: foto SAIDA [FOTOS | --amostra]".into()),
+        _ => Err("use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar]]".into()),
     }
 }

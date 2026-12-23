@@ -1,0 +1,299 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, AppContext, AsyncWindowContext, Context, ExternalPaths, InteractiveElement,
+    IntoElement, ParentElement, PathPromptOptions, Styled, Task, WeakEntity, Window, div,
+};
+use rookery::cli::{contar, escrever_numero};
+use rookery::store::{Biblioteca, Erro, PastaId};
+use rookery::ui::{AreaDeSoltar, Aviso, Botao, BotaoDeIcone, Destaque, Icone, Vazio};
+
+use super::{Situacao, Tela};
+use crate::endereco::autor;
+use crate::importar::{Falha, Importacao};
+
+const ESPERA_PELO_AVISO: Duration = Duration::from_millis(200);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ritmo {
+    Parado,
+    Andando,
+    Parando,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arraste {
+    Nenhum,
+    Arquivos,
+}
+
+enum Fim {
+    Completo,
+    Cancelado,
+    Impedido(Erro),
+}
+
+impl Tela {
+    pub(super) fn escolher_arquivos(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let destino = self.lugar.destino();
+        let escolha = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: true,
+            multiple: true,
+            prompt: Some("Guardar".into()),
+        });
+        cx.spawn_in(janela, async move |tela, cx| {
+            let Ok(Ok(Some(origens))) = escolha.await else {
+                return;
+            };
+            let _a_janela_fechou = tela.update_in(cx, |tela, janela, cx| {
+                tela.trazer(origens, destino, janela, cx);
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn trazer(
+        &mut self,
+        origens: Vec<PathBuf>,
+        destino: Option<PastaId>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match (&self.pasta, &self.situacao) {
+            (Some(pasta), _) => self.importar(pasta.clone(), origens, destino, janela, cx),
+            (None, Situacao::Parada(_)) => {
+                let aviso = Aviso::erro("Abra a biblioteca antes de guardar arquivos.");
+                self.avisar(aviso, janela, cx);
+            }
+            (None, Situacao::PrimeiraVez) => {
+                self.esperando_a_biblioteca.extend(origens);
+                self.criar_biblioteca(janela, cx);
+            }
+            (None, _) => self.esperando_a_biblioteca.extend(origens),
+        }
+    }
+
+    pub(super) fn trazer_os_que_esperavam(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let origens = std::mem::take(&mut self.esperando_a_biblioteca);
+        if !origens.is_empty() {
+            self.trazer(origens, None, janela, cx);
+        }
+    }
+
+    fn importar(
+        &mut self,
+        pasta: Arc<Path>,
+        origens: Vec<PathBuf>,
+        destino: Option<PastaId>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let anterior = std::mem::replace(&mut self.importacao, Task::ready(()));
+        self.importacao = cx.spawn_in(janela, async move |tela, cx| {
+            anterior.await;
+            let abrindo = cx.background_spawn(async move {
+                Importacao::nova(Biblioteca::abrir(&*pasta, autor())?, &origens, destino)
+            });
+            let _a_janela_fechou = match abrindo.await {
+                Ok(importacao) => acompanhar(&tela, importacao, cx).await,
+                Err(erro) => tela.update_in(cx, |tela, janela, cx| {
+                    tela.avisar(Aviso::erro(erro.to_string()), janela, cx);
+                }),
+            };
+        });
+    }
+
+    fn mostrar_andamento(
+        &mut self,
+        importacao: &Importacao,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Ritmo {
+        let (feitos, total) = (importacao.feitos(), importacao.total());
+        let frase = format!(
+            "Guardando {} de {}",
+            escrever_numero(feitos),
+            escrever_numero(total)
+        );
+        let tela = cx.weak_entity();
+        let aviso = Aviso::andamento(frase, fracao(feitos, total)).oferecer(
+            "Cancelar",
+            move |janela, cx| {
+                let _a_tela_fechou = tela.update(cx, |tela, cx| tela.cancelar(janela, cx));
+            },
+        );
+        if self.ritmo == Ritmo::Andando {
+            self.avisar_andamento(aviso, janela, cx);
+        }
+        self.ritmo
+    }
+
+    fn cancelar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        self.ritmo = Ritmo::Parando;
+        self.avisar_andamento(Aviso::novo("Parando de guardar."), janela, cx);
+    }
+
+    fn descansar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        self.ritmo = Ritmo::Parado;
+        self.reler(janela, cx);
+    }
+
+    pub(super) fn ver_o_que_mudou(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let lendo_mais_abaixo = self.mosaico.read(cx).rolagem() > 0.0;
+        if self.ritmo != Ritmo::Parado && lendo_mais_abaixo {
+            self.contar(cx);
+        } else {
+            self.reler(janela, cx);
+        }
+    }
+
+    pub(super) fn perceber_arquivos<E: InteractiveElement>(
+        elemento: E,
+        cx: &mut Context<Self>,
+    ) -> E {
+        elemento
+            .on_drag_move::<ExternalPaths>(cx.listener(|tela, _, _, cx| {
+                if tela.arraste == Arraste::Nenhum {
+                    tela.arraste = Arraste::Arquivos;
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|tela, soltos: &ExternalPaths, janela, cx| {
+                tela.trazer(soltos.paths().to_vec(), tela.lugar.destino(), janela, cx);
+            }))
+    }
+
+    pub(super) fn conferir_arraste(&mut self, cx: &Context<Self>) {
+        if !cx.has_active_drag() {
+            self.arraste = Arraste::Nenhum;
+        }
+    }
+
+    pub(super) fn area_de_soltar(&self, cx: &mut Context<Self>) -> AreaDeSoltar {
+        let destino = self.lugar.destino();
+        AreaDeSoltar::nova("soltar", "Soltar arquivos").ao_soltar(cx.listener(
+            move |tela, caminhos: &[PathBuf], janela, cx| {
+                tela.trazer(caminhos.to_vec(), destino, janela, cx);
+            },
+        ))
+    }
+
+    pub(super) fn mosaico_com_arquivos_em_cima(&self, cx: &mut Context<Self>) -> AnyElement {
+        let borda = div().absolute().inset_0().child(self.area_de_soltar(cx));
+        div()
+            .relative()
+            .size_full()
+            .child(self.mosaico.clone())
+            .child(borda)
+            .into_any_element()
+    }
+}
+
+async fn acompanhar(
+    tela: &WeakEntity<Tela>,
+    mut importacao: Importacao,
+    cx: &mut AsyncWindowContext,
+) -> gpui::Result<()> {
+    tela.update(cx, |tela, _| tela.ritmo = Ritmo::Andando)?;
+    let mut fim = Fim::Completo;
+    while importacao.falta() {
+        let ritmo = tela.update_in(cx, |tela, janela, cx| {
+            tela.mostrar_andamento(&importacao, janela, cx)
+        })?;
+        if ritmo == Ritmo::Parando {
+            fim = Fim::Cancelado;
+            break;
+        }
+        let andando = cx.background_spawn(async move {
+            let passo = importacao.avancar();
+            (importacao, passo)
+        });
+        let (de_volta, passo) = andando.await;
+        importacao = de_volta;
+        if let Err(erro) = passo {
+            fim = Fim::Impedido(erro);
+            break;
+        }
+    }
+    tela.update_in(cx, Tela::descansar)?;
+    while tela.read_with(cx, Tela::outro_aviso_aberto)? {
+        cx.background_executor().timer(ESPERA_PELO_AVISO).await;
+    }
+    tela.update_in(cx, |tela, janela, cx| {
+        tela.avisar(resumo(&importacao, &fim), janela, cx);
+    })
+}
+
+pub fn botao_de_importar(cx: &mut Context<Tela>) -> Botao {
+    Botao::novo("importar", "Importar")
+        .destaque(Destaque::Primario)
+        .icone(Icone::Importar)
+        .ao_clicar(cx.listener(|tela, _, janela, cx| tela.escolher_arquivos(janela, cx)))
+}
+
+pub fn icone_de_importar(cx: &mut Context<Tela>) -> BotaoDeIcone {
+    BotaoDeIcone::novo("importar", Icone::Importar, "Importar")
+        .atalho("⇧⌘I")
+        .ao_clicar(cx.listener(|tela, _, janela, cx| tela.escolher_arquivos(janela, cx)))
+}
+
+pub fn convite(cx: &mut Context<Tela>) -> impl IntoElement + use<> {
+    Vazio::novo(
+        Icone::Importar,
+        "Nada aqui ainda",
+        "Solte arquivos ou pastas na janela.",
+    )
+    .acao(
+        Botao::novo("escolher", "Escolher arquivos")
+            .ao_clicar(cx.listener(|tela, _, janela, cx| tela.escolher_arquivos(janela, cx))),
+    )
+}
+
+fn fracao(feitos: usize, total: usize) -> f32 {
+    let em_mil = feitos.saturating_mul(1000) / total.max(1);
+    f32::from(u16::try_from(em_mil).unwrap_or(1000)) / 1000.0
+}
+
+fn resumo(importacao: &Importacao, fim: &Fim) -> Aviso {
+    let guardados = contar(
+        importacao.guardados(),
+        "arquivo guardado",
+        "arquivos guardados",
+    );
+    match (fim, importacao.falhas()) {
+        (Fim::Impedido(erro), _) => Aviso::erro(format!("{guardados} antes de parar: {erro}")),
+        (Fim::Cancelado, _) => {
+            let fora = importacao.total() - importacao.feitos();
+            Aviso::novo(format!(
+                "Cancelado. {guardados}, {} de fora.",
+                escrever_numero(fora)
+            ))
+        }
+        (Fim::Completo, []) if importacao.total() == 0 => {
+            Aviso::novo("Não havia arquivos para guardar.")
+        }
+        (Fim::Completo, []) => Aviso::novo(format!("{guardados}.")),
+        (Fim::Completo, [primeira, outras @ ..]) => {
+            Aviso::erro(format!("{guardados}. {}", dizer_falhas(primeira, outras)))
+        }
+    }
+}
+
+fn dizer_falhas(primeira: &Falha, outras: &[Falha]) -> String {
+    let nome = primeira
+        .caminho
+        .file_name()
+        .unwrap_or(primeira.caminho.as_os_str())
+        .to_string_lossy();
+    match outras.len() {
+        0 => format!("{nome} ficou de fora: {}", primeira.erro),
+        mais => format!(
+            "{nome} e mais {} ficaram de fora: {}",
+            escrever_numero(mais),
+            primeira.erro
+        ),
+    }
+}

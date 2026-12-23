@@ -56,6 +56,7 @@ impl Tela {
         if self.vigilia == Vigilia::Ligada {
             self.acompanhar(pasta, janela, cx);
         }
+        self.trazer_os_que_esperavam(janela, cx);
     }
 
     fn copiar_o_dia(&self, pasta: Arc<Path>, janela: &mut Window, cx: &mut Context<Self>) {
@@ -84,7 +85,7 @@ impl Tela {
                 let (mudou, de_volta) = espera.await;
                 let na_tela = tela.update_in(cx, |tela, janela, cx| {
                     if matches!(mudou, Ok(true)) {
-                        tela.reler(janela, cx);
+                        tela.ver_o_que_mudou(janela, cx);
                     }
                 });
                 if na_tela.is_err() {
@@ -95,7 +96,7 @@ impl Tela {
         });
     }
 
-    fn contar(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn contar(&mut self, cx: &mut Context<Self>) {
         let Some(pasta) = self.pasta.clone() else {
             return;
         };
@@ -112,7 +113,7 @@ impl Tela {
         });
     }
 
-    fn reler(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn reler(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
         self.ler_o_lugar(janela, cx);
         self.contar(cx);
     }

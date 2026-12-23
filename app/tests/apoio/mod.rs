@@ -1,7 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use gpui::{KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
+use gpui::{
+    ExternalPaths, FileDropEvent, KeyUpEvent, Keystroke, Pixels, PlatformInput, Point,
+    TestAppContext, VisualTestContext,
+};
 use image::{Rgb, RgbImage};
 use magpie::{APP, Endereco, Vigilia, abrir};
 use rookery::store::{Autor, Biblioteca, ItemId};
@@ -52,7 +55,7 @@ impl Acervo {
             .item()
     }
 
-    fn foto(&self, nome: &str) -> PathBuf {
+    pub fn foto(&self, nome: &str) -> PathBuf {
         let tom = nome.bytes().fold(0_u8, u8::wrapping_add);
         let caminho = self.lugar.path().join(format!("{nome}.png"));
         RgbImage::from_pixel(64, 48, Rgb([tom, 95, 138]))
@@ -66,6 +69,23 @@ impl Acervo {
         cx.update(|cx| abrir(self.endereco(), Vigilia::Desligada, cx));
         Prova::nova(cx)
     }
+}
+
+fn nomes_na(arvore: &Value, papel: &str) -> Vec<String> {
+    arvore["nodes"]
+        .as_object()
+        .into_iter()
+        .flat_map(|nos| nos.values())
+        .map(|no| &no["aria"])
+        .filter(|aria| aria["role"] == papel)
+        .filter_map(|aria| aria["label"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn foco_na(arvore: &Value) -> Option<String> {
+    let foco = arvore["gpui_focus"].as_str()?;
+    let nome = arvore["nodes"][foco]["aria"]["label"].as_str()?;
+    Some(nome.to_owned())
 }
 
 pub struct Prova {
@@ -83,6 +103,10 @@ impl Prova {
 
     fn arvore(&mut self) -> Value {
         self.cx.run_until_parked();
+        self.arvore_agora()
+    }
+
+    fn arvore_agora(&mut self) -> Value {
         let escrita = self
             .cx
             .update(|janela, _| janela.debug_a11y_tree_json())
@@ -91,14 +115,7 @@ impl Prova {
     }
 
     pub fn nomes(&mut self, papel: &str) -> Vec<String> {
-        self.arvore()["nodes"]
-            .as_object()
-            .into_iter()
-            .flat_map(|nos| nos.values())
-            .map(|no| &no["aria"])
-            .filter(|aria| aria["role"] == papel)
-            .filter_map(|aria| aria["label"].as_str().map(str::to_owned))
-            .collect()
+        nomes_na(&self.arvore(), papel)
     }
 
     pub fn itens(&mut self) -> Vec<String> {
@@ -119,10 +136,31 @@ impl Prova {
     }
 
     pub fn em_foco(&mut self) -> Option<String> {
-        let arvore = self.arvore();
-        let foco = arvore["gpui_focus"].as_str()?;
-        let nome = arvore["nodes"][foco]["aria"]["label"].as_str()?;
-        Some(nome.to_owned())
+        foco_na(&self.arvore())
+    }
+
+    pub fn andar_ate(&mut self, papel: &str, nome: &str) {
+        while !nomes_na(&self.arvore_agora(), papel).contains(&nome.to_owned()) {
+            assert!(self.cx.executor().tick(), "nada mais anda antes de {nome}");
+        }
+    }
+
+    pub fn ir_ate_sem_andar(&mut self, nome: &str) {
+        let mut paradas = 0;
+        while foco_na(&self.arvore_agora()).as_deref() != Some(nome) {
+            paradas += 1;
+            assert!(paradas < MAIS_PARADAS, "o Tab não chegou em {nome}");
+            self.teclar_sem_andar("tab");
+        }
+    }
+
+    pub fn teclar_sem_andar(&mut self, tecla: &'static str) {
+        let tecla = Keystroke::parse(tecla).expect("a tecla existe");
+        self.cx.update(|janela, cx| {
+            janela.dispatch_keystroke(tecla.clone(), cx);
+            let solta = PlatformInput::KeyUp(KeyUpEvent { keystroke: tecla });
+            janela.dispatch_event(solta, cx);
+        });
     }
 
     pub fn ir_ate(&mut self, nome: &str) {
@@ -137,6 +175,24 @@ impl Prova {
     pub fn acionar(&mut self, nome: &str) {
         self.ir_ate(nome);
         self.teclar("enter");
+    }
+
+    pub fn responder_escolha(&mut self, caminhos: Option<Vec<PathBuf>>) {
+        self.cx.simulate_path_prompt_response(|_| caminhos);
+        self.cx.run_until_parked();
+    }
+
+    pub fn soltar(&mut self, onde: Point<Pixels>, caminhos: &[PathBuf]) {
+        self.passar_com_arquivos(onde, caminhos);
+        self.cx
+            .simulate_event(FileDropEvent::Submit { position: onde });
+    }
+
+    pub fn passar_com_arquivos(&mut self, onde: Point<Pixels>, caminhos: &[PathBuf]) {
+        self.cx.simulate_event(FileDropEvent::Entered {
+            position: onde,
+            paths: ExternalPaths(caminhos.iter().cloned().collect()),
+        });
     }
 
     pub fn teclar(&mut self, tecla: &'static str) {

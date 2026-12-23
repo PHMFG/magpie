@@ -24,6 +24,13 @@ impl Lugar {
             Self::Pasta(pasta) => tudo.com(Regra::Pasta(pasta)),
         }
     }
+
+    pub const fn destino(self) -> Option<PastaId> {
+        match self {
+            Self::Pasta(pasta) => Some(pasta),
+            Self::Tudo | Self::Entrada | Self::Recentes | Self::SemEtiqueta => None,
+        }
+    }
 }
 
 fn milissegundos_atras(quanto: Duration) -> i64 {

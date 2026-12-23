@@ -128,9 +128,9 @@ fn convite(chamada: Estilo, cx: &mut Context<Tela>) -> impl IntoElement + use<> 
                 .child(Texto::novo(FRASE, texto::CORPO_GRANDE).cor(branco)),
         )
         .child(
-            Botao::novo("criar", "Criar biblioteca")
-                .icone(Icone::Biblioteca)
+            Botao::novo("escolher", "Escolher arquivos")
+                .icone(Icone::Importar)
                 .tamanho(Tamanho::Grande)
-                .ao_clicar(cx.listener(|tela, _, janela, cx| tela.criar_biblioteca(janela, cx))),
+                .ao_clicar(cx.listener(|tela, _, janela, cx| tela.escolher_arquivos(janela, cx))),
         )
 }
