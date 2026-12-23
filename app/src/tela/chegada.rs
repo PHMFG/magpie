@@ -12,6 +12,7 @@ use rookery::store::{Biblioteca, Erro, PastaId};
 use rookery::ui::{AreaDeSoltar, Aviso, Botao, BotaoDeIcone, Destaque, Icone, Vazio};
 
 use super::{Situacao, Tela};
+use crate::colagem::ImagemColada;
 use crate::endereco::autor;
 use crate::importar::{Falha, Importacao};
 use crate::lugar::Lugar;
@@ -29,6 +30,11 @@ pub enum Ritmo {
 pub enum Arraste {
     Nenhum,
     Arquivos,
+}
+
+pub enum Chegada {
+    Arquivos(Vec<PathBuf>),
+    Imagem(ImagemColada),
 }
 
 enum Fim {
@@ -64,27 +70,41 @@ impl Tela {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.receber(Chegada::Arquivos(origens), destino, janela, cx);
+    }
+
+    pub(super) fn receber(
+        &mut self,
+        chegada: Chegada,
+        destino: Option<PastaId>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.lugar == Lugar::Lixeira {
             self.ir_para(destino.map_or(Lugar::Entrada, Lugar::Pasta), janela, cx);
         }
         match (&self.pasta, &self.situacao) {
-            (Some(pasta), _) => self.importar(pasta.clone(), origens, destino, janela, cx),
+            (Some(pasta), _) => match chegada {
+                Chegada::Arquivos(origens) => {
+                    self.importar(pasta.clone(), origens, destino, janela, cx);
+                }
+                Chegada::Imagem(imagem) => self.guardar_colada(imagem, destino, janela, cx),
+            },
             (None, Situacao::Parada(_)) => {
                 let aviso = Aviso::erro("Abra a biblioteca antes de guardar arquivos.");
                 self.avisar(aviso, janela, cx);
             }
             (None, Situacao::PrimeiraVez) => {
-                self.esperando_a_biblioteca.extend(origens);
+                self.esperando_a_biblioteca.push(chegada);
                 self.criar_biblioteca(janela, cx);
             }
-            (None, _) => self.esperando_a_biblioteca.extend(origens),
+            (None, _) => self.esperando_a_biblioteca.push(chegada),
         }
     }
 
     pub(super) fn trazer_os_que_esperavam(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let origens = std::mem::take(&mut self.esperando_a_biblioteca);
-        if !origens.is_empty() {
-            self.trazer(origens, None, janela, cx);
+        for chegada in std::mem::take(&mut self.esperando_a_biblioteca) {
+            self.receber(chegada, None, janela, cx);
         }
     }
 

@@ -1,3 +1,4 @@
+mod colagem;
 mod endereco;
 mod importar;
 mod janela;

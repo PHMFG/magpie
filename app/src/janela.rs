@@ -3,7 +3,7 @@ use gpui::{
     WindowAppearance, WindowBounds, WindowOptions, actions, point, px, size,
 };
 use rookery::tokens::Modo;
-use rookery::ui::{Palco, iniciar, trocar_glifo};
+use rookery::ui::{Palco, acoes, iniciar, trocar_glifo};
 
 use crate::endereco::{APP, Endereco};
 use crate::marca::{MAGPIE, MOLDURA};
@@ -88,6 +88,7 @@ fn ligar_o_menu(cx: &mut App) {
         KeyBinding::new("cmd-q", Encerrar, None),
         KeyBinding::new("cmd-w", FecharJanela, None),
         KeyBinding::new("cmd-shift-i", Importar, None),
+        KeyBinding::new("cmd-v", acoes::Colar, None),
         KeyBinding::new("backspace", MoverParaLixeira, None),
         KeyBinding::new("delete", MoverParaLixeira, None),
         KeyBinding::new("cmd-backspace", MoverParaLixeira, None),
@@ -99,6 +100,7 @@ fn ligar_o_menu(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Fechar a janela", FecharJanela),
         ]),
+        Menu::new("Editar").items([MenuItem::action("Colar", acoes::Colar)]),
         Menu::new("Item").items([MenuItem::action("Mover para a lixeira", MoverParaLixeira)]),
     ]);
 }
