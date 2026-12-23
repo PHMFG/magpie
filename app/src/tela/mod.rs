@@ -1,0 +1,220 @@
+mod barra;
+mod ferramentas;
+mod inspetor;
+mod leitura;
+mod primeira_vez;
+
+use std::path::Path;
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, Task, Window, div,
+};
+use rookery::store::Erro;
+use rookery::ui::{
+    Aviso, Avisos, Botao, Coluna, ComTema, EventoDoMosaico, Icone, Legenda, Moldura, Mosaico,
+    PorCima, Quebra, Vazio, trocar_modo,
+};
+
+use crate::endereco::Endereco;
+use crate::janela::modo_do_sistema;
+use crate::lista::Nenhuma;
+use crate::lugar::Lugar;
+use crate::nomes::Nomes;
+use crate::retrato::{Contagens, Retrato};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Vigilia {
+    Ligada,
+    Desligada,
+}
+
+enum Situacao {
+    Abrindo,
+    PrimeiraVez,
+    Aberta(Box<Retrato>),
+    Parada(Erro),
+}
+
+pub struct Tela {
+    endereco: Arc<Endereco>,
+    pasta: Option<Arc<Path>>,
+    vigilia: Vigilia,
+    situacao: Situacao,
+    contagens: Option<Contagens>,
+    lugar: Lugar,
+    nomes: Arc<Nomes>,
+    foco: FocusHandle,
+    mosaico: Entity<Mosaico>,
+    avisos: Entity<Avisos>,
+    leitura: Task<()>,
+    contagem: Task<()>,
+    espera: Task<()>,
+    barra: Coluna,
+    por_cima: PorCima,
+}
+
+impl Tela {
+    pub fn nova(
+        endereco: Endereco,
+        vigilia: Vigilia,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mosaico = cx.new(|cx| {
+            let mut mosaico = Mosaico::novo(Arc::new(Nenhuma), cx);
+            mosaico.mostrar_legendas(Legenda::Visivel, cx);
+            mosaico.trocar_coluna(ferramentas::COLUNA_INICIAL, cx);
+            mosaico.esperar("Abrindo a biblioteca", cx);
+            mosaico
+        });
+        cx.subscribe(&mosaico, |_, _, evento, cx| {
+            if matches!(evento, EventoDoMosaico::MudouSelecao) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.observe_window_appearance(janela, |_, janela, cx| {
+            let modo = modo_do_sistema(janela.appearance());
+            if cx.tema().modo != modo {
+                trocar_modo(cx, modo);
+            }
+        })
+        .detach();
+        let foco = cx.focus_handle();
+        foco.focus(janela, cx);
+        cx.on_focus_lost(janela, |tela, janela, cx| tela.foco.focus(janela, cx))
+            .detach();
+        let mut tela = Self {
+            endereco: Arc::new(endereco),
+            pasta: None,
+            vigilia,
+            situacao: Situacao::Abrindo,
+            contagens: None,
+            lugar: Lugar::Tudo,
+            nomes: Arc::default(),
+            foco,
+            mosaico,
+            avisos: cx.new(Avisos::novos),
+            leitura: Task::ready(()),
+            contagem: Task::ready(()),
+            espera: Task::ready(()),
+            barra: Coluna::Aberta,
+            por_cima: PorCima::Nada,
+        };
+        tela.abrir_com(janela, cx, Endereco::abrir);
+        tela
+    }
+
+    fn trocar_situacao(&mut self, nova: Situacao, cx: &mut Context<Self>) {
+        self.situacao = nova;
+        cx.notify();
+    }
+
+    fn avisar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+        self.avisos
+            .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
+    }
+
+    fn ir_para(&mut self, lugar: Lugar, janela: &mut Window, cx: &mut Context<Self>) {
+        self.por_cima = PorCima::Nada;
+        self.lugar = lugar;
+        self.ler_o_lugar(janela, cx);
+        cx.notify();
+    }
+
+    fn alternar_barra(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        match Quebra::da_largura(janela.viewport_size().width) {
+            Quebra::Larga | Quebra::Media => self.barra = self.barra.outra(),
+            Quebra::Estreita | Quebra::Compacta => self.alternar_por_cima(PorCima::Barra),
+        }
+        cx.notify();
+    }
+
+    fn alternar_por_cima(&mut self, qual: PorCima) {
+        self.por_cima = if self.por_cima == qual {
+            PorCima::Nada
+        } else {
+            qual
+        };
+    }
+
+    fn conteudo(&self, cx: &mut Context<Self>) -> AnyElement {
+        match &self.situacao {
+            Situacao::Parada(erro) => {
+                Vazio::novo(Icone::Aviso, erro.o_que_houve(), erro.proximo_passo())
+                    .acao(Botao::novo("procurar", "Procurar a biblioteca").ao_clicar(
+                        cx.listener(|tela, _, janela, cx| tela.procurar_biblioteca(janela, cx)),
+                    ))
+                    .into_any_element()
+            }
+            Situacao::Aberta(retrato) if retrato.lista.quantos() == 0 => {
+                Vazio::novo(Icone::Importar, "Nada aqui ainda", "Este lugar está vazio.")
+                    .into_any_element()
+            }
+            _ => self.mosaico.clone().into_any_element(),
+        }
+    }
+
+    fn moldura(&self, janela: &Window, cx: &mut Context<Self>) -> Moldura {
+        let tela = cx.weak_entity();
+        let moldura = Moldura::nova(barra::placa(cx), self.conteudo(cx))
+            .coluna_lateral(self.barra)
+            .por_cima(self.por_cima)
+            .ao_recolher(move |_, cx| {
+                let _a_tela_fechou = tela.update(cx, |tela, cx| {
+                    tela.por_cima = PorCima::Nada;
+                    cx.notify();
+                });
+            });
+        let Situacao::Aberta(retrato) = &self.situacao else {
+            return moldura;
+        };
+        let mosaico = self.mosaico.read(cx);
+        let (escolhidos, coluna, vista) = (
+            mosaico.selecao().quantos(),
+            mosaico.coluna(),
+            mosaico.vista(),
+        );
+        let ferramentas = [
+            ferramentas::tamanho(coluna, cx).into_any_element(),
+            ferramentas::vista(vista, cx).into_any_element(),
+        ];
+        let contagens = self.contagens.as_ref();
+        let quebra = Quebra::da_largura(janela.viewport_size().width);
+        let mut moldura = barra::preencher(moldura, retrato, contagens, cx)
+            .inspetor(inspetor::resumo(retrato, contagens, escolhidos));
+        if self.barra_escondida(quebra) {
+            moldura = moldura.ferramenta(ferramentas::abrir_barra(cx));
+        }
+        moldura = moldura.ferramenta(ferramentas::titulo(retrato, cx));
+        if quebra == Quebra::Compacta {
+            return moldura;
+        }
+        ferramentas.into_iter().fold(moldura, Moldura::ferramenta)
+    }
+
+    fn barra_escondida(&self, quebra: Quebra) -> bool {
+        match quebra {
+            Quebra::Larga | Quebra::Media => self.barra == Coluna::Recolhida,
+            Quebra::Estreita => true,
+            Quebra::Compacta => false,
+        }
+    }
+}
+
+impl Render for Tela {
+    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let conteudo = match self.situacao {
+            Situacao::PrimeiraVez => primeira_vez::desenhar(janela, cx).into_any_element(),
+            _ => self.moldura(janela, cx).into_any_element(),
+        };
+        div()
+            .relative()
+            .size_full()
+            .track_focus(&self.foco)
+            .child(conteudo)
+            .child(self.avisos.clone())
+    }
+}

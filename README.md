@@ -19,18 +19,28 @@ Tudo fica no seu computador.
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
 
-As telas estão desenhadas e aprovadas. O código começa quando o [Rookery](https://github.com/PHMFG/rookery), a base dos apps, passar nos testes. Aqui já estão as regras do projeto e a verificação automática.
+Em construção, em cima do [Rookery](https://github.com/PHMFG/rookery), a base dos apps. Já dá para abrir uma biblioteca e ver os itens no mosaico ou na lista, no claro e no escuro. Trazer arquivos, organizar e procurar vêm a seguir, nesta ordem: [o que falta](https://github.com/PHMFG/magpie/issues).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/imagens/biblioteca-escuro.jpg"><img src="docs/imagens/biblioteca-claro.jpg" alt="Janela do Magpie com 2.481 itens de teste no mosaico, a barra lateral com as pastas e o resumo à direita" width="100%"></picture>
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/codigo-escuro.svg"><img src="docs/marca/icones/codigo-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Rodar no seu Mac
 
-Ainda não há app para abrir. Para conferir o repositório:
+Ainda não há app pronto para baixar. Para montar a partir do código:
 
 ```bash
 git clone https://github.com/PHMFG/magpie
 ```
 
 ```bash
-cd magpie && git config core.hooksPath .githooks && cargo xtask verificar
+cd magpie && cargo run --release -p magpie -- --library PASTA_DA_BIBLIOTECA
+```
+
+Sem `--library`, o Magpie abre a última biblioteca usada. Se não houver nenhuma, ele oferece criar uma em `Imagens/Biblioteca by ph`.
+
+Para conferir o código antes de enviar uma mudança:
+
+```bash
+git config core.hooksPath .githooks && cargo xtask verificar
 ```
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/cor-escuro.svg"><img src="docs/marca/icones/cor-claro.svg" width="20" height="20" alt=""></picture>&nbsp; A marca
