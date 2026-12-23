@@ -9,7 +9,7 @@ use gpui::{
 };
 use magpie::{APP, Endereco, Vigilia, preparar, raiz};
 use rookery::cli::criar_amostra;
-use rookery::store::{Autor, Biblioteca, ItemId};
+use rookery::store::{Autor, Biblioteca, Consulta, ItemId, Leitor};
 use rookery::tokens::Modo;
 use rookery::ui::{Movimento, trocar_modo, trocar_movimento};
 
@@ -17,8 +17,8 @@ const VOLTAS: usize = 60;
 const ESPERA: Duration = Duration::from_millis(5);
 const PASSO: Duration = Duration::from_millis(100);
 const ITENS_DA_AMOSTRA: usize = 2_481;
-const ARQUIVOS_SOLTOS: usize = 480;
-const PASSOS_ATE_O_MEIO: usize = 60;
+const ARQUIVOS_SOLTOS: usize = 128;
+const PASSOS_ATE_O_MEIO: usize = 24;
 const MEIO_DO_PAINEL: Point<Pixels> = point(px(600.0), px(400.0));
 const MODOS: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
 const JANELAS: [(&str, f32, f32); 3] = [
@@ -133,14 +133,28 @@ fn soltar(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Resultado<()>
     Ok(())
 }
 
-fn fotografar_importacao(provisoria: &Path, saida: &str) -> Resultado<()> {
-    let arquivos = (0..ARQUIVOS_SOLTOS)
-        .map(|numero| {
-            let caminho = provisoria.join(format!("nota {numero}.txt"));
-            std::fs::write(&caminho, numero.to_string())?;
-            Ok(caminho)
+fn copiar_fotos(provisoria: &Path) -> Resultado<Vec<PathBuf>> {
+    let biblioteca = Endereco::provisorio(provisoria)
+        .achar()
+        .ok_or("a biblioteca foi criada")?;
+    let leitor = Leitor::abrir(biblioteca)?;
+    let itens = leitor.identificadores(&Consulta::default())?;
+    let soltas = provisoria.join("soltas");
+    std::fs::create_dir_all(&soltas)?;
+    itens
+        .into_iter()
+        .rev()
+        .take(ARQUIVOS_SOLTOS)
+        .map(|item| {
+            let copia = soltas.join(leitor.ficha(item)?.nome);
+            std::fs::copy(leitor.original(item)?, &copia)?;
+            Ok(copia)
         })
-        .collect::<Resultado<Vec<PathBuf>>>()?;
+        .collect()
+}
+
+fn fotografar_importacao(provisoria: &Path, saida: &str) -> Resultado<()> {
+    let arquivos = copiar_fotos(provisoria)?;
     let mut cx = sem_janela()?;
     let (_, largura, altura) = JANELAS[0];
     let janela = abrir_janela(provisoria, (largura, altura), &mut cx)?;

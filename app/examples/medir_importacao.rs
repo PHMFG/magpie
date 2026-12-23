@@ -4,15 +4,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyWindowHandle, App, AsyncApp, ExternalPaths, FileDropEvent, Modifiers, MouseButton,
-    MouseUpEvent, Pixels, PlatformInput, Point, QuitMode, WindowOptions, WindowingRequest, point,
-    px,
+    AnyWindowHandle, App, AppContext, AsyncApp, ExternalPaths, FileDropEvent, Modifiers,
+    MouseButton, MouseUpEvent, Pixels, PlatformInput, Point, QuitMode, WindowOptions,
+    WindowingRequest, point, px,
 };
 use magpie::{Endereco, Vigilia, preparar, raiz};
 use rookery::store::{Consulta, Leitor};
 use rookery::tokens::Modo;
 
-const BATIDA: Duration = Duration::from_millis(2);
+const QUADRO: Duration = Duration::from_millis(16);
 const ENTRE_CONTAGENS: Duration = Duration::from_millis(100);
 const LIMITE: Duration = Duration::from_secs(90);
 const AQUECIMENTO: Duration = Duration::from_secs(1);
@@ -48,17 +48,26 @@ fn soltar(janela: AnyWindowHandle, arquivos: &[PathBuf], cx: &mut App) -> gpui::
     Ok(())
 }
 
-async fn maior_travada(durante: Duration, ate: impl Fn() -> bool, cx: &AsyncApp) -> Duration {
+async fn maior_travada(
+    janela: AnyWindowHandle,
+    durante: Duration,
+    ate: impl Fn() -> bool,
+    cx: &mut AsyncApp,
+) -> gpui::Result<Duration> {
     let inicio = Instant::now();
     let mut anterior = inicio;
     let mut maior = Duration::ZERO;
     while !ate() && inicio.elapsed() < durante {
-        cx.background_executor().timer(BATIDA).await;
+        cx.background_executor().timer(QUADRO).await;
+        cx.update_window(janela, |_, janela, cx| {
+            janela.refresh();
+            janela.draw(cx).clear(cx);
+        })?;
         let agora = Instant::now();
         maior = maior.max(agora - anterior);
         anterior = agora;
     }
-    maior
+    Ok(maior)
 }
 
 async fn medir(
@@ -67,8 +76,12 @@ async fn medir(
     arquivos: Vec<PathBuf>,
     cx: &mut AsyncApp,
 ) -> gpui::Result<()> {
-    let parada = maior_travada(AQUECIMENTO, || false, cx).await;
-    println!("maior intervalo parado: {:.1} ms", em_ms(parada));
+    maior_travada(janela, AQUECIMENTO, || false, cx).await?;
+    let parada = maior_travada(janela, AQUECIMENTO, || false, cx).await?;
+    println!(
+        "maior intervalo entre quadros, parado: {:.1} ms",
+        em_ms(parada)
+    );
     let antes = contar(&biblioteca);
     let esperados = antes + arquivos.len();
     let inicio = Instant::now();
@@ -82,8 +95,11 @@ async fn medir(
             inicio.elapsed()
         }
     });
-    let maior = maior_travada(LIMITE, || contagem.is_ready(), cx).await;
-    println!("maior intervalo guardando: {:.1} ms", em_ms(maior));
+    let maior = maior_travada(janela, LIMITE, || contagem.is_ready(), cx).await?;
+    println!(
+        "maior intervalo entre quadros, guardando: {:.1} ms",
+        em_ms(maior)
+    );
     println!(
         "{} arquivos em {:.1} s",
         arquivos.len(),
