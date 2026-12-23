@@ -215,6 +215,24 @@ impl Prova {
         self.cx.simulate_mouse_up(onde, botao, nenhum);
     }
 
+    pub fn apertar(&mut self, onde: Point<Pixels>) {
+        let nenhum = Modifiers::default();
+        self.cx.simulate_mouse_move(onde, None, nenhum);
+        self.cx.simulate_mouse_down(onde, MouseButton::Left, nenhum);
+    }
+
+    pub fn arrastar_ate(&mut self, onde: Point<Pixels>) {
+        self.cx
+            .simulate_mouse_move(onde, MouseButton::Left, Modifiers::default());
+        self.cx.update(|janela, _| janela.refresh());
+        self.cx.run_until_parked();
+    }
+
+    pub fn largar(&mut self, onde: Point<Pixels>) {
+        self.cx
+            .simulate_mouse_up(onde, MouseButton::Left, Modifiers::default());
+    }
+
     pub fn soltar(&mut self, onde: Point<Pixels>, caminhos: &[PathBuf]) {
         self.passar_com_arquivos(onde, caminhos);
         self.cx
