@@ -1,0 +1,35 @@
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use rookery::store::{Consulta, PastaId, Regra};
+
+const RECENTE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lugar {
+    Tudo,
+    Entrada,
+    Recentes,
+    SemEtiqueta,
+    Pasta(PastaId),
+}
+
+impl Lugar {
+    pub fn consulta(self) -> Consulta {
+        let tudo = Consulta::default();
+        match self {
+            Self::Tudo => tudo,
+            Self::Entrada => tudo.com(Regra::SemPasta),
+            Self::Recentes => tudo.com(Regra::GuardadoDesde(milissegundos_atras(RECENTE))),
+            Self::SemEtiqueta => tudo.com(Regra::SemEtiqueta),
+            Self::Pasta(pasta) => tudo.com(Regra::Pasta(pasta)),
+        }
+    }
+}
+
+fn milissegundos_atras(quanto: Duration) -> i64 {
+    SystemTime::now()
+        .checked_sub(quanto)
+        .and_then(|antes| antes.duration_since(UNIX_EPOCH).ok())
+        .and_then(|desde| i64::try_from(desde.as_millis()).ok())
+        .unwrap_or_default()
+}

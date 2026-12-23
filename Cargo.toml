@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["xtask"]
+members = ["app", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -8,7 +8,9 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.1.1" }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.1.1", features = ["cli"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
