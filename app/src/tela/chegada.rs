@@ -3,8 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, AppContext, AsyncWindowContext, Context, ExternalPaths, InteractiveElement,
-    IntoElement, ParentElement, PathPromptOptions, Styled, Task, WeakEntity, Window, div,
+    AnyElement, App, AppContext, AsyncWindowContext, Context, DragMoveEvent, ExternalPaths,
+    InteractiveElement, IntoElement, ParentElement, PathPromptOptions, PlatformInput, Styled, Task,
+    WeakEntity, Window, div,
 };
 use rookery::cli::{contar, escrever_numero};
 use rookery::store::{Biblioteca, Erro, PastaId};
@@ -155,7 +156,8 @@ impl Tela {
         cx: &mut Context<Self>,
     ) -> E {
         elemento
-            .on_drag_move::<ExternalPaths>(cx.listener(|tela, _, _, cx| {
+            .on_drag_move::<ExternalPaths>(cx.listener(|tela, arraste, janela, cx| {
+                contar_como_mouse(arraste, janela, cx);
                 if tela.arraste == Arraste::Nenhum {
                     tela.arraste = Arraste::Arquivos;
                     cx.notify();
@@ -189,6 +191,15 @@ impl Tela {
             .child(self.mosaico.clone())
             .child(borda)
             .into_any_element()
+    }
+}
+
+fn contar_como_mouse(arraste: &DragMoveEvent<ExternalPaths>, janela: &mut Window, cx: &mut App) {
+    if janela.last_input_was_keyboard() {
+        let movimento = arraste.event.clone();
+        janela.defer(cx, |janela, cx| {
+            janela.dispatch_event(PlatformInput::MouseMove(movimento), cx);
+        });
     }
 }
 

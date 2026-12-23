@@ -44,6 +44,17 @@ fn soltar_no_painel_guarda_o_arquivo(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn soltar_depois_de_usar_o_teclado_tambem_guarda(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["pega"]);
+    let corvo = acervo.foto("corvo");
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    prova.teclar("tab");
+    prova.soltar(MEIO_DO_PAINEL, &[corvo]);
+    prova.esperar_itens(&["corvo", "pega"]);
+}
+
+#[gpui::test]
 fn soltar_fora_do_painel_tambem_guarda_uma_vez_so(cx: &mut TestAppContext) {
     let (acervo, _) = Acervo::com_fotos(&["pega"]);
     let corvo = acervo.foto("corvo");
