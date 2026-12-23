@@ -1,4 +1,3 @@
-#[expect(dead_code, reason = "cada teste usa uma parte do apoio")]
 mod apoio;
 
 use apoio::{Acervo, Prova};
@@ -156,6 +155,25 @@ fn o_desfazer_continua_a_vista_durante_uma_importacao(cx: &mut TestAppContext) {
     prova.cx.run_until_parked();
     assert_eq!(prova.nomes("Status"), ["1 item na lixeira."]);
     prova.esperar_texto("Status", "40 arquivos guardados.");
+}
+
+#[gpui::test]
+fn arrastar_para_a_lixeira_leva_a_foto_pega_mesmo_que_a_lista_mude(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
+    let corvo = acervo.foto("corvo");
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["gralha", "pega"]);
+    prova.acionar("Importar");
+    prova.apertar(PRIMEIRA_FOTO);
+    for passo in [10.0, 20.0, 30.0] {
+        prova.arrastar_ate(PRIMEIRA_FOTO + point(px(passo), px(passo)));
+    }
+    prova.responder_escolha(Some(vec![corvo]));
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    prova.arrastar_ate(LIXEIRA_NA_BARRA);
+    prova.largar(LIXEIRA_NA_BARRA);
+    prova.esperar("um item a menos", |prova| prova.itens().len() == 2);
+    assert_eq!(prova.itens(), ["corvo", "gralha"]);
 }
 
 #[gpui::test]

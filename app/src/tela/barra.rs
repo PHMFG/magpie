@@ -41,11 +41,9 @@ pub fn preencher(
             .ao_clicar(cx.listener(move |tela, _, janela, cx| tela.ir_para(lugar, janela, cx)));
         let item = match lugar {
             Lugar::Lixeira => item
-                .ao_receber(
-                    cx.listener(|tela, arrastados: &ItensArrastados, janela, cx| {
-                        tela.mover_arrastados(&arrastados.0, janela, cx);
-                    }),
-                )
+                .ao_receber(cx.listener(|tela, _: &ItensArrastados, janela, cx| {
+                    tela.mover_escolhidos(janela, cx);
+                }))
                 .ao_soltar(cx.listener(|tela, _: &[PathBuf], janela, cx| {
                     tela.recusar_na_lixeira(janela, cx);
                 })),

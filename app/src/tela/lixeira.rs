@@ -6,7 +6,7 @@ use rookery::cli::contar;
 use rookery::store::{Biblioteca, Erro, ItemId, Ordem};
 use rookery::ui::{
     Aviso, Botao, BotaoDeIcone, Destaque, Dialogo, Entrada, Icone, ItemDeMenu, Natureza, Resposta,
-    Selecao, Vazio,
+    Vazio,
 };
 
 use super::{Situacao, Tela};
@@ -40,40 +40,14 @@ impl Levados {
 
 impl Tela {
     fn escolhidos(&self, cx: &Context<Self>) -> HashSet<Ordem> {
-        self.ordens_de(self.mosaico.read(cx).selecao())
-    }
-
-    fn ordens_de(&self, selecao: &Selecao) -> HashSet<Ordem> {
         match &self.situacao {
-            Situacao::Aberta(retrato) => retrato.lista.escolhidos(selecao),
+            Situacao::Aberta(retrato) => retrato.lista.escolhidos(self.mosaico.read(cx).selecao()),
             _ => HashSet::new(),
         }
     }
 
     pub(super) fn mover_escolhidos(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        self.mover_para_lixeira(self.escolhidos(cx), janela, cx);
-    }
-
-    pub(super) fn mover_arrastados(
-        &mut self,
-        selecao: &Selecao,
-        janela: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.mover_para_lixeira(self.ordens_de(selecao), janela, cx);
-    }
-
-    pub(super) fn recusar_na_lixeira(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let aviso = Aviso::novo("A lixeira só recebe itens da biblioteca.");
-        self.avisar(aviso, janela, cx);
-    }
-
-    fn mover_para_lixeira(
-        &mut self,
-        ordens: HashSet<Ordem>,
-        janela: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+        let ordens = self.escolhidos(cx);
         if ordens.is_empty() || self.lugar == Lugar::Lixeira {
             return;
         }
@@ -90,6 +64,11 @@ impl Tela {
                 Ida::EmUso(uso) => tela.avisar_do_uso(levados, uso, janela, cx),
             },
         );
+    }
+
+    pub(super) fn recusar_na_lixeira(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let aviso = Aviso::novo("A lixeira só recebe itens da biblioteca.");
+        self.avisar(aviso, janela, cx);
     }
 
     fn avisar_do_uso(
