@@ -5,7 +5,11 @@ mod ferramentas;
 mod gravacao;
 mod inspetor;
 mod leitura;
+mod levados;
 mod lixeira;
+mod menu;
+mod pastas;
+mod pergunta;
 mod primeira_vez;
 
 use std::collections::HashSet;
@@ -13,8 +17,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Task, Window, div,
+    AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, Render, Styled, Task, Window, div,
 };
 use rookery::store::{Erro, Ordem};
 use rookery::ui::{
@@ -24,7 +28,10 @@ use rookery::ui::{
 
 use self::chegada::{Arraste, Chegada, Ritmo};
 use crate::endereco::Endereco;
-use crate::janela::{Importar, MoverParaLixeira, modo_do_sistema};
+use crate::janela::{
+    AdicionarAPasta, CONTEXTO_DOS_ITENS, EscolherPasta, Importar, MoverParaLixeira, NovaPasta,
+    modo_do_sistema,
+};
 use crate::lista::Nenhuma;
 use crate::lugar::Lugar;
 use crate::nomes::Nomes;
@@ -69,6 +76,7 @@ pub struct Tela {
     saindo: HashSet<Ordem>,
     pergunta: Option<Entity<Dialogo>>,
     menu: Entity<Menu>,
+    menu_da_pasta: Entity<Menu>,
     leitura: Task<()>,
     contagem: Task<()>,
     espera: Task<()>,
@@ -131,6 +139,7 @@ impl Tela {
             saindo: HashSet::new(),
             pergunta: None,
             menu: cx.new(|cx| Menu::novo("Ações do item", [], cx)),
+            menu_da_pasta: cx.new(|cx| Menu::novo("Ações da pasta", [], cx)),
             leitura: Task::ready(()),
             contagem: Task::ready(()),
             espera: Task::ready(()),
@@ -205,8 +214,15 @@ impl Tela {
                     .into_any_element(),
             },
             _ if self.arraste == Arraste::Arquivos => self.mosaico_com_arquivos_em_cima(cx),
-            _ => self.mosaico.clone().into_any_element(),
+            _ => self.itens().into_any_element(),
         }
+    }
+
+    fn itens(&self) -> Div {
+        div()
+            .size_full()
+            .key_context(CONTEXTO_DOS_ITENS)
+            .child(self.mosaico.clone())
     }
 
     fn moldura(&self, janela: &Window, cx: &mut Context<Self>) -> Moldura {
@@ -241,6 +257,9 @@ impl Tela {
             moldura = moldura.ferramenta(ferramentas::abrir_barra(cx));
         }
         moldura = moldura.ferramenta(ferramentas::titulo(retrato, cx));
+        if let Lugar::Pasta(pasta) = retrato.lugar {
+            moldura = moldura.ferramenta(pastas::botao_da_pasta(pasta, cx));
+        }
         if quebra != Quebra::Compacta {
             moldura = ferramentas.into_iter().fold(moldura, Moldura::ferramenta);
         }
@@ -277,12 +296,26 @@ impl Render for Tela {
             .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
                 tela.escolher_arquivos(janela, cx);
             }))
-            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
+            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| {
+                if !tela.perguntando(cx) {
+                    tela.colar(janela, cx);
+                }
+            }))
             .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
-                tela.mover_escolhidos(janela, cx);
+                if !tela.perguntando(cx) {
+                    tela.mover_escolhidos(janela, cx);
+                }
+            }))
+            .on_action(cx.listener(|tela, _: &NovaPasta, janela, cx| tela.criar_pasta(janela, cx)))
+            .on_action(cx.listener(|tela, _: &AdicionarAPasta, janela, cx| {
+                tela.escolher_pasta(janela, cx);
+            }))
+            .on_action(cx.listener(|tela, _: &EscolherPasta, janela, cx| {
+                tela.escolher_pasta(janela, cx);
             }))
             .child(conteudo)
             .child(self.menu.clone())
+            .child(self.menu_da_pasta.clone())
             .children(self.pergunta.clone())
             .child(self.avisos.clone())
     }

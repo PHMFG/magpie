@@ -1,0 +1,31 @@
+use gpui::{App, AppContext, Context, Window};
+use rookery::ui::{Dialogo, Resposta};
+
+use super::Tela;
+
+impl Tela {
+    pub(super) fn perguntar(
+        &mut self,
+        criar: impl FnOnce(&mut Context<Dialogo>) -> Dialogo,
+        ao_confirmar: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dialogo = cx.new(criar);
+        cx.subscribe_in(&dialogo, janela, move |tela, _, resposta, janela, cx| {
+            if *resposta == Resposta::Confirmou {
+                ao_confirmar(tela, janela, cx);
+            }
+        })
+        .detach();
+        dialogo.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
+        self.pergunta = Some(dialogo);
+        cx.notify();
+    }
+
+    pub(super) fn perguntando(&self, cx: &App) -> bool {
+        self.pergunta
+            .as_ref()
+            .is_some_and(|dialogo| dialogo.read(cx).aberto())
+    }
+}

@@ -19,7 +19,20 @@ const MENOR_TAMANHO: Size<f32> = Size {
 };
 const BOTOES_DA_JANELA: (f32, f32) = (16.0, 15.0);
 
-actions!(magpie, [Encerrar, FecharJanela, Importar, MoverParaLixeira]);
+pub const CONTEXTO_DOS_ITENS: &str = "Itens";
+
+actions!(
+    magpie,
+    [
+        AdicionarAPasta,
+        Encerrar,
+        EscolherPasta,
+        FecharJanela,
+        Importar,
+        MoverParaLixeira,
+        NovaPasta
+    ]
+);
 
 pub fn preparar(modo: Modo, cx: &mut App) -> gpui::Result<()> {
     iniciar(cx, MAGPIE, modo)?;
@@ -89,18 +102,25 @@ fn ligar_o_menu(cx: &mut App) {
         KeyBinding::new("cmd-w", FecharJanela, None),
         KeyBinding::new("cmd-shift-i", Importar, None),
         KeyBinding::new("cmd-v", acoes::Colar, None),
-        KeyBinding::new("backspace", MoverParaLixeira, None),
-        KeyBinding::new("delete", MoverParaLixeira, None),
-        KeyBinding::new("cmd-backspace", MoverParaLixeira, None),
+        KeyBinding::new("cmd-shift-n", NovaPasta, None),
+        KeyBinding::new("cmd-backspace", MoverParaLixeira, Some(CONTEXTO_DOS_ITENS)),
+        KeyBinding::new("backspace", MoverParaLixeira, Some(CONTEXTO_DOS_ITENS)),
+        KeyBinding::new("delete", MoverParaLixeira, Some(CONTEXTO_DOS_ITENS)),
+        KeyBinding::new("f", EscolherPasta, Some(CONTEXTO_DOS_ITENS)),
     ]);
     cx.set_menus([
         Menu::new(APP).items([MenuItem::action("Encerrar o Magpie", Encerrar)]),
         Menu::new("Arquivo").items([
+            MenuItem::action("Nova pasta", NovaPasta),
             MenuItem::action("Importar…", Importar),
             MenuItem::separator(),
             MenuItem::action("Fechar a janela", FecharJanela),
         ]),
         Menu::new("Editar").items([MenuItem::action("Colar", acoes::Colar)]),
-        Menu::new("Item").items([MenuItem::action("Mover para a lixeira", MoverParaLixeira)]),
+        Menu::new("Item").items([
+            MenuItem::action("Adicionar à pasta…", AdicionarAPasta),
+            MenuItem::separator(),
+            MenuItem::action("Mover para a lixeira", MoverParaLixeira),
+        ]),
     ]);
 }

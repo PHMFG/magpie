@@ -1,3 +1,4 @@
+#[expect(dead_code, reason = "cada teste usa uma parte do apoio")]
 mod apoio;
 
 use apoio::{Acervo, Prova};
@@ -127,9 +128,7 @@ fn o_menu_do_item_tambem_manda_para_a_lixeira(cx: &mut TestAppContext) {
     let mut prova = acervo.abrir(cx);
     prova.esperar_itens(&["gralha", "pega"]);
     prova.clicar(MouseButton::Right, PRIMEIRA_FOTO);
-    prova.esperar_texto("MenuItem", "Mover para a lixeira");
-    prova.teclar("down");
-    prova.teclar("enter");
+    prova.escolher_no_menu("Mover para a lixeira");
     prova.esperar_itens(&["gralha"]);
 }
 

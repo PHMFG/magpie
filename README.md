@@ -19,7 +19,7 @@ Tudo fica no seu computador.
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
 
-Em construção, em cima do [Rookery](https://github.com/PHMFG/rookery), a base dos apps. Já dá para soltar arquivos e pastas na janela, escolher com Importar ou colar uma imagem copiada, e ver os itens no mosaico ou na lista, no claro e no escuro. O arquivo original fica onde estava. O que você exclui passa 30 dias na lixeira, e dá para trazer de volta. Organizar e procurar vêm a seguir: [o que falta](https://github.com/PHMFG/magpie/issues).
+Em construção, em cima do [Rookery](https://github.com/PHMFG/rookery), a base dos apps. Já dá para soltar arquivos e pastas na janela, escolher com Importar ou colar uma imagem copiada, e ver os itens no mosaico ou na lista, no claro e no escuro. O arquivo original fica onde estava. O que você exclui passa 30 dias na lixeira, e dá para trazer de volta. As pastas ficam na barra, uma dentro da outra, e um item pode estar em várias sem ocupar mais espaço. Etiquetas e pesquisa vêm a seguir: [o que falta](https://github.com/PHMFG/magpie/issues).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/imagens/biblioteca-escuro.jpg"><img src="docs/imagens/biblioteca-claro.jpg" alt="Janela do Magpie com 2.481 itens de teste no mosaico, a barra lateral com as pastas e o resumo à direita" width="100%"></picture>
 
