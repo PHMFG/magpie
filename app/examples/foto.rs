@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyWindowHandle, ExternalPaths, FileDropEvent, HeadlessAppContext, Pixels, PlatformInput,
-    Point, point, px, size,
+    AnyWindowHandle, ExternalPaths, FileDropEvent, HeadlessAppContext, Modifiers, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, point, px, size,
 };
 use magpie::{APP, Endereco, Vigilia, preparar, raiz};
 use rookery::cli::criar_amostra;
@@ -20,6 +20,12 @@ const ITENS_DA_AMOSTRA: usize = 2_481;
 const ARQUIVOS_SOLTOS: usize = 128;
 const PASSOS_ATE_O_MEIO: usize = 24;
 const MEIO_DO_PAINEL: Point<Pixels> = point(px(600.0), px(400.0));
+const VOLTAS_ATE_O_AVISO: usize = 12;
+const PRIMEIRA_FOTO: Point<Pixels> = point(px(300.0), px(200.0));
+const SEGUNDA_FOTO: Point<Pixels> = point(px(500.0), px(130.0));
+const BOTAO_DA_LIXEIRA: Point<Pixels> = point(px(1050.0), px(30.0));
+const CANTO_VAZIO: Point<Pixels> = point(px(1300.0), px(800.0));
+const LIXEIRA_NA_BARRA: Point<Pixels> = point(px(60.0), px(230.0));
 const MODOS: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
 const JANELAS: [(&str, f32, f32); 3] = [
     ("larga", 1440.0, 900.0),
@@ -175,6 +181,105 @@ fn fotografar_importacao(provisoria: &Path, saida: &str) -> Resultado<()> {
     })
 }
 
+fn clicar(
+    janela: AnyWindowHandle,
+    botao: MouseButton,
+    onde: Point<Pixels>,
+    cx: &mut HeadlessAppContext,
+) -> Resultado<()> {
+    let modifiers = Modifiers::default();
+    let eventos = [
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position: onde,
+            pressed_button: None,
+            modifiers,
+        }),
+        PlatformInput::MouseDown(MouseDownEvent {
+            button: botao,
+            position: onde,
+            modifiers,
+            click_count: 1,
+            first_mouse: false,
+        }),
+        PlatformInput::MouseUp(MouseUpEvent {
+            button: botao,
+            position: onde,
+            modifiers,
+            click_count: 1,
+        }),
+    ];
+    for evento in eventos {
+        cx.update_window(janela, |_, janela, cx| {
+            janela.dispatch_event(evento, cx);
+        })?;
+    }
+    Ok(())
+}
+
+fn excluir_o_escolhido(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Resultado<()> {
+    clicar(janela, MouseButton::Left, BOTAO_DA_LIXEIRA, cx)?;
+    let longe = PlatformInput::MouseMove(MouseMoveEvent {
+        position: CANTO_VAZIO,
+        pressed_button: None,
+        modifiers: Modifiers::default(),
+    });
+    cx.update_window(janela, |_, janela, cx| {
+        janela.dispatch_event(longe, cx);
+    })?;
+    for _ in 0..VOLTAS_ATE_O_AVISO {
+        cx.run_until_parked();
+        std::thread::sleep(ESPERA);
+        cx.advance_clock(PASSO);
+        cx.update_window(janela, |_, janela, _| janela.refresh())?;
+    }
+    Ok(())
+}
+
+fn arrumar_lixeira(provisoria: &Path) -> Resultado<()> {
+    let pasta = Endereco::provisorio(provisoria)
+        .achar()
+        .ok_or("a biblioteca foi criada")?;
+    let itens = Leitor::abrir(&pasta)?.identificadores(&Consulta::default())?;
+    Biblioteca::abrir(&pasta, Autor::tela(APP))?.mandar_para_lixeira(&itens[40..54])?;
+    let mut caderno = Biblioteca::abrir(&pasta, Autor::tela("caderno"))?;
+    caderno.dizer_usos("Viagem.md", &itens[..1])?;
+    caderno.dizer_usos("Aves.md", &itens[..1])?;
+    Ok(())
+}
+
+fn fotografar_lixeira(provisoria: &Path, saida: &str) -> Resultado<()> {
+    arrumar_lixeira(provisoria)?;
+    let mut cx = sem_janela()?;
+    let (_, largura, altura) = JANELAS[0];
+    let abrir = |cx: &mut HeadlessAppContext| abrir_janela(provisoria, (largura, altura), cx);
+    let janela = abrir(&mut cx)?;
+    nos_dois_modos(janela, &format!("{saida}-desfazer"), &mut cx, |cx| {
+        clicar(janela, MouseButton::Left, SEGUNDA_FOTO, cx)?;
+        excluir_o_escolhido(janela, cx)
+    })?;
+    let janela = abrir(&mut cx)?;
+    nos_dois_modos(janela, &format!("{saida}-menu"), &mut cx, |cx| {
+        clicar(janela, MouseButton::Right, PRIMEIRA_FOTO, cx)?;
+        assentar(janela, cx)
+    })?;
+    for (modo, nome) in MODOS {
+        let janela = abrir(&mut cx)?;
+        cx.update(|cx| trocar_modo(cx, modo));
+        assentar(janela, &mut cx)?;
+        clicar(janela, MouseButton::Left, PRIMEIRA_FOTO, &mut cx)?;
+        excluir_o_escolhido(janela, &mut cx)?;
+        cx.capture_screenshot(janela)?
+            .save(format!("{saida}-em-uso-{nome}.png"))?;
+    }
+    let janela = abrir(&mut cx)?;
+    nos_dois_modos(janela, &format!("{saida}-lixeira"), &mut cx, |cx| {
+        clicar(janela, MouseButton::Left, LIXEIRA_NA_BARRA, cx)?;
+        assentar(janela, cx)?;
+        clicar(janela, MouseButton::Left, SEGUNDA_FOTO, cx)?;
+        assentar(janela, cx)
+    })
+}
+
 fn com_amostra(provisoria: &Path) -> Resultado<()> {
     let endereco = Endereco::provisorio(provisoria);
     if endereco.achar().is_none() {
@@ -202,10 +307,14 @@ fn main() -> Resultado<()> {
             com_amostra(amostra.as_ref())?;
             fotografar_importacao(amostra.as_ref(), saida)
         }
+        [saida, "--amostra", amostra, "lixeira"] => {
+            com_amostra(amostra.as_ref())?;
+            fotografar_lixeira(amostra.as_ref(), saida)
+        }
         [saida, fotos] => {
             guardar_fotos(fotos.as_ref(), provisoria.path())?;
             fotografar(provisoria.path(), saida)
         }
-        _ => Err("use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar]]".into()),
+        _ => Err("use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar | lixeira]]".into()),
     }
 }

@@ -8,6 +8,7 @@ use rookery::ui::Aviso;
 
 use super::{Situacao, Tela, Vigilia};
 use crate::endereco::{Endereco, autor};
+use crate::lixeira::apagar_vencidos;
 use crate::retrato::{Contagens, Retrato};
 
 const LIMITE_DA_ESPERA: Duration = Duration::from_secs(60);
@@ -52,20 +53,18 @@ impl Tela {
     fn comecar(&mut self, pasta: Arc<Path>, janela: &mut Window, cx: &mut Context<Self>) {
         self.pasta = Some(pasta.clone());
         self.contar(cx);
-        self.copiar_o_dia(pasta.clone(), janela, cx);
+        self.cuidar_do_dia(pasta.clone(), janela, cx);
         if self.vigilia == Vigilia::Ligada {
             self.acompanhar(pasta, janela, cx);
         }
         self.trazer_os_que_esperavam(janela, cx);
     }
 
-    fn copiar_o_dia(&self, pasta: Arc<Path>, janela: &mut Window, cx: &mut Context<Self>) {
-        let copiando =
-            cx.background_spawn(async move { Biblioteca::abrir(&*pasta, autor())?.copiar_o_dia() });
+    fn cuidar_do_dia(&self, pasta: Arc<Path>, janela: &mut Window, cx: &mut Context<Self>) {
+        let cuidando = cx.background_spawn(async move { copiar_e_limpar(&pasta) });
         cx.spawn_in(janela, async move |tela, cx| {
-            if let Err(erro) = copiando.await {
+            if let Err(frase) = cuidando.await {
                 let _a_janela_fechou = tela.update_in(cx, |tela, janela, cx| {
-                    let frase = format!("A cópia de hoje não foi feita: {erro}");
                     tela.avisar(Aviso::erro(frase), janela, cx);
                 });
             }
@@ -134,22 +133,31 @@ impl Tela {
     }
 
     fn mostrar(&mut self, retrato: Retrato, janela: &mut Window, cx: &mut Context<Self>) {
-        let antes = match &self.situacao {
-            Situacao::Aberta(antes) if antes.lugar == retrato.lugar => Some(antes),
-            _ => None,
-        };
-        let continua_no_lugar = antes.is_some();
-        let escolhidos = antes
-            .map(|antes| antes.lista.escolhidos(self.mosaico.read(cx).selecao()))
-            .unwrap_or_default();
-        let selecao = retrato.lista.onde_estao(&escolhidos);
-        self.mosaico.update(cx, |mosaico, cx| {
-            mosaico.trocar_acervo(retrato.lista.clone(), janela, cx);
-            mosaico.trocar_selecao(selecao, cx);
-            if !continua_no_lugar {
-                mosaico.rolar_ate(0.0, cx);
+        let saindo = std::mem::take(&mut self.saindo);
+        let nova = retrato.lista.clone();
+        match &self.situacao {
+            Situacao::Aberta(antes) if antes.lugar == retrato.lugar => {
+                if antes.visto == retrato.visto {
+                    return;
+                }
+                let excluidos = antes.lista.onde_estao(&saindo);
+                let so_eles_sairam = antes.lista.quantos() == nova.quantos() + excluidos.quantos();
+                let escolhidos = antes.lista.escolhidos(self.mosaico.read(cx).selecao());
+                self.mosaico.update(cx, |mosaico, cx| {
+                    if so_eles_sairam && !excluidos.vazia() {
+                        mosaico.excluir(&excluidos, nova, cx);
+                    } else {
+                        let selecao = nova.onde_estao(&escolhidos);
+                        mosaico.trocar_acervo(nova, janela, cx);
+                        mosaico.trocar_selecao(selecao, cx);
+                    }
+                });
             }
-        });
+            _ => self.mosaico.update(cx, |mosaico, cx| {
+                mosaico.trocar_acervo(nova, janela, cx);
+                mosaico.rolar_ate(0.0, cx);
+            }),
+        }
         self.lugar = retrato.lugar;
         self.trocar_situacao(Situacao::Aberta(Box::new(retrato)), cx);
     }
@@ -180,4 +188,13 @@ impl Tela {
         })
         .detach();
     }
+}
+
+fn copiar_e_limpar(pasta: &Path) -> Result<(), String> {
+    let sem_copia = |erro| format!("A cópia de hoje não foi feita: {erro}");
+    let mut biblioteca = Biblioteca::abrir(pasta, autor()).map_err(sem_copia)?;
+    biblioteca.copiar_o_dia().map_err(sem_copia)?;
+    apagar_vencidos(&mut biblioteca)
+        .map(|_| ())
+        .map_err(|erro| format!("A lixeira não foi limpa: {erro}"))
 }

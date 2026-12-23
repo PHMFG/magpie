@@ -14,6 +14,7 @@ use rookery::ui::{AreaDeSoltar, Aviso, Botao, BotaoDeIcone, Destaque, Icone, Vaz
 use super::{Situacao, Tela};
 use crate::endereco::autor;
 use crate::importar::{Falha, Importacao};
+use crate::lugar::Lugar;
 
 const ESPERA_PELO_AVISO: Duration = Duration::from_millis(200);
 
@@ -63,6 +64,9 @@ impl Tela {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.lugar == Lugar::Lixeira {
+            self.ir_para(destino.map_or(Lugar::Entrada, Lugar::Pasta), janela, cx);
+        }
         match (&self.pasta, &self.situacao) {
             (Some(pasta), _) => self.importar(pasta.clone(), origens, destino, janela, cx),
             (None, Situacao::Parada(_)) => {

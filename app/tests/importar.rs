@@ -9,7 +9,7 @@ use rookery::store::{Consulta, Regra};
 
 const MEIO_DO_PAINEL: Point<Pixels> = point(px(600.0), px(400.0));
 const INSPETOR: Point<Pixels> = point(px(1300.0), px(400.0));
-const PRIMEIRA_PASTA_DA_BARRA: Point<Pixels> = point(px(60.0), px(268.0));
+const PRIMEIRA_PASTA_DA_BARRA: Point<Pixels> = point(px(60.0), px(298.0));
 
 fn textos(acervo: &Acervo, quantos: usize) -> Vec<PathBuf> {
     (0..quantos)

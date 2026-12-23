@@ -2,6 +2,7 @@ mod endereco;
 mod importar;
 mod janela;
 mod lista;
+mod lixeira;
 mod lugar;
 mod marca;
 mod nomes;

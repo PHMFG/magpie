@@ -1,10 +1,13 @@
 mod barra;
 mod chegada;
 mod ferramentas;
+mod gravacao;
 mod inspetor;
 mod leitura;
+mod lixeira;
 mod primeira_vez;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,15 +15,15 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Render, Styled, Task, Window, div,
 };
-use rookery::store::Erro;
+use rookery::store::{Erro, Ordem};
 use rookery::ui::{
-    Aviso, Avisos, Botao, Coluna, ComTema, EventoDoMosaico, Icone, Legenda, Moldura, Mosaico,
-    PorCima, Quebra, Vazio, trocar_modo,
+    Aviso, Avisos, Botao, Coluna, ComTema, Dialogo, EventoDoMosaico, Icone, Legenda, Menu, Moldura,
+    Mosaico, PorCima, Quebra, Vazio, trocar_modo,
 };
 
 use self::chegada::{Arraste, Ritmo};
 use crate::endereco::Endereco;
-use crate::janela::{Importar, modo_do_sistema};
+use crate::janela::{Importar, MoverParaLixeira, modo_do_sistema};
 use crate::lista::Nenhuma;
 use crate::lugar::Lugar;
 use crate::nomes::Nomes;
@@ -61,6 +64,10 @@ pub struct Tela {
     ritmo: Ritmo,
     esperando_a_biblioteca: Vec<PathBuf>,
     arraste: Arraste,
+    gravacao: Task<()>,
+    saindo: HashSet<Ordem>,
+    pergunta: Option<Entity<Dialogo>>,
+    menu: Entity<Menu>,
     leitura: Task<()>,
     contagem: Task<()>,
     espera: Task<()>,
@@ -82,11 +89,15 @@ impl Tela {
             mosaico.esperar("Abrindo a biblioteca", cx);
             mosaico
         });
-        cx.subscribe(&mosaico, |_, _, evento, cx| {
-            if matches!(evento, EventoDoMosaico::MudouSelecao) {
-                cx.notify();
-            }
-        })
+        cx.subscribe_in(
+            &mosaico,
+            janela,
+            |tela, _, evento, janela, cx| match evento {
+                EventoDoMosaico::MudouSelecao => cx.notify(),
+                EventoDoMosaico::PediuMenu(ponto) => tela.abrir_menu(*ponto, janela, cx),
+                EventoDoMosaico::Abriu(_) | EventoDoMosaico::PediuPrevia(_) => {}
+            },
+        )
         .detach();
         cx.observe_window_appearance(janela, |_, janela, cx| {
             let modo = modo_do_sistema(janela.appearance());
@@ -115,6 +126,10 @@ impl Tela {
             ritmo: Ritmo::Parado,
             esperando_a_biblioteca: Vec::new(),
             arraste: Arraste::Nenhum,
+            gravacao: Task::ready(()),
+            saindo: HashSet::new(),
+            pergunta: None,
+            menu: cx.new(|cx| Menu::novo("Ações do item", [], cx)),
             leitura: Task::ready(()),
             contagem: Task::ready(()),
             espera: Task::ready(()),
@@ -181,10 +196,13 @@ impl Tela {
                     ))
                     .into_any_element()
             }
-            Situacao::Aberta(retrato) if retrato.lista.quantos() == 0 => self
-                .area_de_soltar(cx)
-                .child(chegada::convite(cx))
-                .into_any_element(),
+            Situacao::Aberta(retrato) if retrato.lista.quantos() == 0 => match retrato.lugar {
+                Lugar::Lixeira => lixeira::vazia().into_any_element(),
+                _ => self
+                    .area_de_soltar(cx)
+                    .child(chegada::convite(cx))
+                    .into_any_element(),
+            },
             _ if self.arraste == Arraste::Arquivos => self.mosaico_com_arquivos_em_cima(cx),
             _ => self.mosaico.clone().into_any_element(),
         }
@@ -222,13 +240,17 @@ impl Tela {
             moldura = moldura.ferramenta(ferramentas::abrir_barra(cx));
         }
         moldura = moldura.ferramenta(ferramentas::titulo(retrato, cx));
-        if quebra == Quebra::Compacta {
-            return moldura.ferramenta(chegada::icone_de_importar(cx));
+        if quebra != Quebra::Compacta {
+            moldura = ferramentas.into_iter().fold(moldura, Moldura::ferramenta);
         }
-        ferramentas
-            .into_iter()
-            .fold(moldura, Moldura::ferramenta)
-            .ferramenta(chegada::botao_de_importar(cx))
+        if retrato.lugar == Lugar::Lixeira {
+            return moldura.ferramenta(lixeira::botao_de_trazer(escolhidos, cx));
+        }
+        let moldura = moldura.ferramenta(lixeira::botao_de_mover(escolhidos, cx));
+        match quebra {
+            Quebra::Compacta => moldura.ferramenta(chegada::icone_de_importar(cx)),
+            _ => moldura.ferramenta(chegada::botao_de_importar(cx)),
+        }
     }
 
     fn barra_escondida(&self, quebra: Quebra) -> bool {
@@ -254,7 +276,12 @@ impl Render for Tela {
             .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
                 tela.escolher_arquivos(janela, cx);
             }))
+            .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
+                tela.mover_escolhidos(janela, cx);
+            }))
             .child(conteudo)
+            .child(self.menu.clone())
+            .children(self.pergunta.clone())
             .child(self.avisos.clone())
     }
 }

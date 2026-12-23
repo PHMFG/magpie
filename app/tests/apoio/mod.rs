@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    ExternalPaths, FileDropEvent, KeyUpEvent, Keystroke, Pixels, PlatformInput, Point,
-    TestAppContext, VisualTestContext,
+    ExternalPaths, FileDropEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels,
+    PlatformInput, Point, TestAppContext, VisualTestContext,
 };
 use image::{Rgb, RgbImage};
 use magpie::{APP, Endereco, Vigilia, abrir};
@@ -48,6 +48,13 @@ impl Acervo {
         Biblioteca::abrir(pasta, Autor::terminal(APP)).expect("a biblioteca abre")
     }
 
+    pub fn usar_em(&self, pagina: &str, itens: &[ItemId]) {
+        let pasta = self.endereco().achar().expect("a biblioteca foi criada");
+        Biblioteca::abrir(pasta, Autor::tela("caderno"))
+            .and_then(|mut caderno| caderno.dizer_usos(pagina, itens))
+            .expect("o outro app avisa o uso");
+    }
+
     pub fn guardar(&self, arquivo: &Path) -> ItemId {
         self.biblioteca()
             .guardar(arquivo)
@@ -72,13 +79,17 @@ impl Acervo {
 }
 
 fn nomes_na(arvore: &Value, papel: &str) -> Vec<String> {
+    campo_na(arvore, papel, "label")
+}
+
+fn campo_na(arvore: &Value, papel: &str, campo: &str) -> Vec<String> {
     arvore["nodes"]
         .as_object()
         .into_iter()
         .flat_map(|nos| nos.values())
         .map(|no| &no["aria"])
         .filter(|aria| aria["role"] == papel)
-        .filter_map(|aria| aria["label"].as_str().map(str::to_owned))
+        .filter_map(|aria| aria[campo].as_str().map(str::to_owned))
         .collect()
 }
 
@@ -116,6 +127,14 @@ impl Prova {
 
     pub fn nomes(&mut self, papel: &str) -> Vec<String> {
         nomes_na(&self.arvore(), papel)
+    }
+
+    pub fn textos(&mut self) -> Vec<String> {
+        campo_na(&self.arvore(), "Label", "value")
+    }
+
+    pub fn descricoes(&mut self, papel: &str) -> Vec<String> {
+        campo_na(&self.arvore(), papel, "description")
     }
 
     pub fn itens(&mut self) -> Vec<String> {
@@ -177,9 +196,23 @@ impl Prova {
         self.teclar("enter");
     }
 
+    pub fn acionar_no_dialogo(&mut self, nome: &str) {
+        self.ir_ate("Cancelar");
+        self.teclar("tab");
+        assert_eq!(self.em_foco().as_deref(), Some(nome));
+        self.teclar("enter");
+    }
+
     pub fn responder_escolha(&mut self, caminhos: Option<Vec<PathBuf>>) {
         self.cx.simulate_path_prompt_response(|_| caminhos);
         self.cx.run_until_parked();
+    }
+
+    pub fn clicar(&mut self, botao: MouseButton, onde: Point<Pixels>) {
+        let nenhum = Modifiers::default();
+        self.cx.simulate_mouse_move(onde, None, nenhum);
+        self.cx.simulate_mouse_down(onde, botao, nenhum);
+        self.cx.simulate_mouse_up(onde, botao, nenhum);
     }
 
     pub fn soltar(&mut self, onde: Point<Pixels>, caminhos: &[PathBuf]) {

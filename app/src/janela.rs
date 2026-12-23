@@ -19,7 +19,7 @@ const MENOR_TAMANHO: Size<f32> = Size {
 };
 const BOTOES_DA_JANELA: (f32, f32) = (16.0, 15.0);
 
-actions!(magpie, [Encerrar, FecharJanela, Importar]);
+actions!(magpie, [Encerrar, FecharJanela, Importar, MoverParaLixeira]);
 
 pub fn preparar(modo: Modo, cx: &mut App) -> gpui::Result<()> {
     iniciar(cx, MAGPIE, modo)?;
@@ -88,6 +88,9 @@ fn ligar_o_menu(cx: &mut App) {
         KeyBinding::new("cmd-q", Encerrar, None),
         KeyBinding::new("cmd-w", FecharJanela, None),
         KeyBinding::new("cmd-shift-i", Importar, None),
+        KeyBinding::new("backspace", MoverParaLixeira, None),
+        KeyBinding::new("delete", MoverParaLixeira, None),
+        KeyBinding::new("cmd-backspace", MoverParaLixeira, None),
     ]);
     cx.set_menus([
         Menu::new(APP).items([MenuItem::action("Encerrar o Magpie", Encerrar)]),
@@ -96,5 +99,6 @@ fn ligar_o_menu(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Fechar a janela", FecharJanela),
         ]),
+        Menu::new("Item").items([MenuItem::action("Mover para a lixeira", MoverParaLixeira)]),
     ]);
 }
