@@ -1,5 +1,6 @@
 mod barra;
 mod chegada;
+mod colar;
 mod ferramentas;
 mod gravacao;
 mod inspetor;
@@ -8,7 +9,7 @@ mod lixeira;
 mod primeira_vez;
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use gpui::{
@@ -18,10 +19,10 @@ use gpui::{
 use rookery::store::{Erro, Ordem};
 use rookery::ui::{
     Aviso, Avisos, Botao, Coluna, ComTema, Dialogo, EventoDoMosaico, Icone, Legenda, Menu, Moldura,
-    Mosaico, PorCima, Quebra, Vazio, trocar_modo,
+    Mosaico, PorCima, Quebra, Vazio, acoes, trocar_modo,
 };
 
-use self::chegada::{Arraste, Ritmo};
+use self::chegada::{Arraste, Chegada, Ritmo};
 use crate::endereco::Endereco;
 use crate::janela::{Importar, MoverParaLixeira, modo_do_sistema};
 use crate::lista::Nenhuma;
@@ -62,7 +63,7 @@ pub struct Tela {
     aviso: AvisoNaTela,
     importacao: Task<()>,
     ritmo: Ritmo,
-    esperando_a_biblioteca: Vec<PathBuf>,
+    esperando_a_biblioteca: Vec<Chegada>,
     arraste: Arraste,
     gravacao: Task<()>,
     saindo: HashSet<Ordem>,
@@ -276,6 +277,7 @@ impl Render for Tela {
             .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
                 tela.escolher_arquivos(janela, cx);
             }))
+            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
             .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
                 tela.mover_escolhidos(janela, cx);
             }))

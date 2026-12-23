@@ -4,14 +4,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyWindowHandle, ExternalPaths, FileDropEvent, HeadlessAppContext, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, point, px, size,
+    AnyWindowHandle, ClipboardItem, ExternalPaths, FileDropEvent, HeadlessAppContext, Image,
+    ImageFormat, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    PlatformInput, Point, point, px, size,
 };
 use magpie::{APP, Endereco, Vigilia, preparar, raiz};
 use rookery::cli::criar_amostra;
 use rookery::store::{Autor, Biblioteca, Consulta, ItemId, Leitor};
 use rookery::tokens::Modo;
-use rookery::ui::{Movimento, trocar_modo, trocar_movimento};
+use rookery::ui::{Movimento, acoes, trocar_modo, trocar_movimento};
 
 const VOLTAS: usize = 60;
 const ESPERA: Duration = Duration::from_millis(5);
@@ -25,6 +26,7 @@ const PRIMEIRA_FOTO: Point<Pixels> = point(px(300.0), px(200.0));
 const SEGUNDA_FOTO: Point<Pixels> = point(px(500.0), px(130.0));
 const BOTAO_DA_LIXEIRA: Point<Pixels> = point(px(1050.0), px(30.0));
 const CANTO_VAZIO: Point<Pixels> = point(px(1300.0), px(800.0));
+const PASTA_NA_BARRA: Point<Pixels> = point(px(60.0), px(294.0));
 const LIXEIRA_NA_BARRA: Point<Pixels> = point(px(60.0), px(230.0));
 const MODOS: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
 const JANELAS: [(&str, f32, f32); 3] = [
@@ -216,6 +218,16 @@ fn clicar(
     Ok(())
 }
 
+fn esperar_o_aviso(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Resultado<()> {
+    for _ in 0..VOLTAS_ATE_O_AVISO {
+        cx.run_until_parked();
+        std::thread::sleep(ESPERA);
+        cx.advance_clock(PASSO);
+        cx.update_window(janela, |_, janela, _| janela.refresh())?;
+    }
+    Ok(())
+}
+
 fn excluir_o_escolhido(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Resultado<()> {
     clicar(janela, MouseButton::Left, BOTAO_DA_LIXEIRA, cx)?;
     let longe = PlatformInput::MouseMove(MouseMoveEvent {
@@ -226,13 +238,7 @@ fn excluir_o_escolhido(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> 
     cx.update_window(janela, |_, janela, cx| {
         janela.dispatch_event(longe, cx);
     })?;
-    for _ in 0..VOLTAS_ATE_O_AVISO {
-        cx.run_until_parked();
-        std::thread::sleep(ESPERA);
-        cx.advance_clock(PASSO);
-        cx.update_window(janela, |_, janela, _| janela.refresh())?;
-    }
-    Ok(())
+    esperar_o_aviso(janela, cx)
 }
 
 fn arrumar_lixeira(provisoria: &Path) -> Resultado<()> {
@@ -280,6 +286,33 @@ fn fotografar_lixeira(provisoria: &Path, saida: &str) -> Resultado<()> {
     })
 }
 
+fn copiar_como_imagem(foto: &Path, cx: &mut HeadlessAppContext) -> Resultado<()> {
+    let imagem = Image::from_bytes(ImageFormat::Jpeg, std::fs::read(foto)?);
+    cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_image(&imagem)));
+    Ok(())
+}
+
+fn fotografar_colagem(provisoria: &Path, saida: &str) -> Resultado<()> {
+    let fotos = copiar_fotos(provisoria)?;
+    let mut cx = sem_janela()?;
+    let (_, largura, altura) = JANELAS[0];
+    for ((modo, nome), foto) in MODOS.into_iter().zip(&fotos) {
+        let janela = abrir_janela(provisoria, (largura, altura), &mut cx)?;
+        cx.update(|cx| trocar_modo(cx, modo));
+        assentar(janela, &mut cx)?;
+        clicar(janela, MouseButton::Left, PASTA_NA_BARRA, &mut cx)?;
+        assentar(janela, &mut cx)?;
+        copiar_como_imagem(foto, &mut cx)?;
+        cx.update_window(janela, |_, janela, cx| {
+            janela.dispatch_action(Box::new(acoes::Colar), cx);
+        })?;
+        esperar_o_aviso(janela, &mut cx)?;
+        cx.capture_screenshot(janela)?
+            .save(format!("{saida}-colando-{nome}.png"))?;
+    }
+    Ok(())
+}
+
 fn com_amostra(provisoria: &Path) -> Resultado<()> {
     let endereco = Endereco::provisorio(provisoria);
     if endereco.achar().is_none() {
@@ -311,10 +344,17 @@ fn main() -> Resultado<()> {
             com_amostra(amostra.as_ref())?;
             fotografar_lixeira(amostra.as_ref(), saida)
         }
+        [saida, "--amostra", amostra, "colar"] => {
+            com_amostra(amostra.as_ref())?;
+            fotografar_colagem(amostra.as_ref(), saida)
+        }
         [saida, fotos] => {
             guardar_fotos(fotos.as_ref(), provisoria.path())?;
             fotografar(provisoria.path(), saida)
         }
-        _ => Err("use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar | lixeira]]".into()),
+        _ => Err(
+            "use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar | lixeira | colar]]"
+                .into(),
+        ),
     }
 }
