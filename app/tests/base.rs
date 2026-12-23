@@ -1,22 +1,31 @@
+#[expect(dead_code, reason = "cada teste usa uma parte do apoio")]
 mod apoio;
 
 use apoio::Acervo;
 use gpui::TestAppContext;
 
 #[gpui::test]
-fn sem_biblioteca_a_primeira_tela_cria_uma(cx: &mut TestAppContext) {
+fn escolher_arquivos_na_primeira_tela_cria_a_biblioteca_com_eles(cx: &mut TestAppContext) {
+    let acervo = Acervo::vazio();
+    let pega = acervo.foto("pega");
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_texto("Button", "Escolher arquivos");
+    prova.acionar("Escolher arquivos");
+    assert!(acervo.endereco().achar().is_none());
+    prova.responder_escolha(Some(vec![pega]));
+    prova.esperar_itens(&["pega"]);
+    assert!(acervo.endereco().achar().is_some());
+}
+
+#[gpui::test]
+fn desistir_da_escolha_na_primeira_tela_nao_cria_nada(cx: &mut TestAppContext) {
     let acervo = Acervo::vazio();
     let mut prova = acervo.abrir(cx);
-    prova.esperar_texto("Button", "Criar biblioteca");
+    prova.esperar_texto("Button", "Escolher arquivos");
+    prova.acionar("Escolher arquivos");
+    prova.responder_escolha(None);
     assert!(acervo.endereco().achar().is_none());
-    prova.acionar("Criar biblioteca");
-    prova.esperar("a barra lateral", |prova| {
-        prova
-            .nomes("Button")
-            .iter()
-            .any(|nome| nome.starts_with("Tudo"))
-    });
-    assert!(acervo.endereco().achar().is_some());
+    prova.esperar_texto("Button", "Escolher arquivos");
 }
 
 #[gpui::test]

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use gpui::{Context, IntoElement, ParentElement, Styled, div, px};
 use rookery::cli::{escrever_bytes, escrever_numero};
 use rookery::tokens::{espaco, texto};
@@ -35,7 +37,10 @@ pub fn preencher(
     let ligar = |item: ItemDeNavegacao, lugar: Lugar| {
         let item = item
             .estado(Estado::from(lugar == retrato.lugar))
-            .ao_clicar(cx.listener(move |tela, _, janela, cx| tela.ir_para(lugar, janela, cx)));
+            .ao_clicar(cx.listener(move |tela, _, janela, cx| tela.ir_para(lugar, janela, cx)))
+            .ao_soltar(cx.listener(move |tela, soltos: &[PathBuf], janela, cx| {
+                tela.trazer(soltos.to_vec(), lugar.destino(), janela, cx);
+            }));
         match contagens.and_then(|contagens| contagens.do_lugar(lugar)) {
             Some(itens) => item.contagem(escrever_numero(itens)),
             None => item,

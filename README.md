@@ -19,7 +19,7 @@ Tudo fica no seu computador.
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
 
-Em construção, em cima do [Rookery](https://github.com/PHMFG/rookery), a base dos apps. Já dá para abrir uma biblioteca e ver os itens no mosaico ou na lista, no claro e no escuro. Trazer arquivos, organizar e procurar vêm a seguir, nesta ordem: [o que falta](https://github.com/PHMFG/magpie/issues).
+Em construção, em cima do [Rookery](https://github.com/PHMFG/rookery), a base dos apps. Já dá para soltar arquivos e pastas na janela, ou escolher com Importar, e ver os itens no mosaico ou na lista, no claro e no escuro. O arquivo original fica onde estava. Organizar e procurar vêm a seguir: [o que falta](https://github.com/PHMFG/magpie/issues).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/imagens/biblioteca-escuro.jpg"><img src="docs/imagens/biblioteca-claro.jpg" alt="Janela do Magpie com 2.481 itens de teste no mosaico, a barra lateral com as pastas e o resumo à direita" width="100%"></picture>
 
@@ -35,7 +35,7 @@ git clone https://github.com/PHMFG/magpie
 cd magpie && cargo run --release -p magpie -- --library PASTA_DA_BIBLIOTECA
 ```
 
-Sem `--library`, o Magpie abre a última biblioteca usada. Se não houver nenhuma, ele oferece criar uma em `Imagens/Biblioteca by ph`.
+Sem `--library`, o Magpie abre a última biblioteca usada. Se não houver nenhuma, ele cria uma em `Imagens/Biblioteca by ph` quando você escolhe ou solta os primeiros arquivos.
 
 Para conferir o código antes de enviar uma mudança:
 
