@@ -64,6 +64,16 @@ fn ver_pelo_menu_arquivo(prova: &mut Prova) {
     prova.cx.run_until_parked();
 }
 
+fn a_linha_do_menu_vale(prova: &mut Prova) -> bool {
+    prova.cx.run_until_parked();
+    prova.cx.update(|janela, cx| {
+        let ver = cx
+            .build_action("magpie::VerDeFora", None)
+            .expect("a ação existe");
+        janela.is_action_available(ver.as_ref(), cx)
+    })
+}
+
 fn copiado(prova: &Prova) -> String {
     prova
         .cx
@@ -335,6 +345,7 @@ fn a_lista_fechada_sem_querer_volta_pelo_menu_arquivo(cx: &mut TestAppContext) {
     apagar(&arquivos);
     let mut prova = acervo.abrir(cx);
     prova.esperar_itens(&["pega"]);
+    assert!(!a_linha_do_menu_vale(&mut prova));
     ver_pelo_menu_arquivo(&mut prova);
     assert!(prova.nomes("Dialog").is_empty());
     prova.soltar(MEIO_DO_PAINEL, &arquivos);
@@ -346,8 +357,10 @@ fn a_lista_fechada_sem_querer_volta_pelo_menu_arquivo(cx: &mut TestAppContext) {
     prova.teclar("escape");
     prova.cx.executor().advance_clock(MAIS_QUE_UM_AVISO);
     prova.esperar("o aviso sair", |prova| prova.nomes("Status").is_empty());
+    assert!(a_linha_do_menu_vale(&mut prova));
     ver_pelo_menu_arquivo(&mut prova);
     esperar_na_lista(&mut prova, &["0.txt", "1.txt", "2.txt"]);
+    assert!(!a_linha_do_menu_vale(&mut prova));
 }
 
 #[gpui::test]
