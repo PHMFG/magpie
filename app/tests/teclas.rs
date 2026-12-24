@@ -27,6 +27,8 @@ const TECLAS_DO_MOSAICO: [&str; 12] = [
     "home",
     "end",
 ];
+const MEIO_DO_PAINEL: Point<Pixels> = point(px(600.0), px(400.0));
+const LISTA: &str = "Copiar a lista do que ficou de fora?";
 const PERGUNTA: &str = "Mover 1 item para a lixeira?";
 
 fn copiar_imagem(prova: &Prova) {
@@ -91,6 +93,21 @@ fn com_a_pergunta_aberta_as_teclas_nao_chegam_as_fotos(cx: &mut TestAppContext) 
             [PERGUNTA],
             "{tecla} mexeu na pergunta"
         );
+    }
+}
+
+#[gpui::test]
+fn com_a_lista_do_que_ficou_de_fora_as_teclas_nao_chegam_as_fotos(cx: &mut TestAppContext) {
+    let (acervo, itens) = Acervo::com_fotos(&["gralha", "pega"]);
+    acervo.usar_em("Viagem.md", &itens[1..]);
+    let mut prova = com_uma_foto_escolhida(&acervo, cx);
+    prova.soltar(MEIO_DO_PAINEL, &[acervo.pasta().join("sumiu.txt")]);
+    prova.esperar_texto("Dialog", LISTA);
+    for tecla in TECLAS_DO_MOSAICO {
+        prova.teclar(tecla);
+        dar_tempo(&mut prova);
+        nada_mudou(&acervo, &mut prova, tecla);
+        assert_eq!(prova.nomes("Dialog"), [LISTA], "{tecla} mexeu na lista");
     }
 }
 

@@ -19,6 +19,8 @@ const ESPERA: Duration = Duration::from_millis(5);
 const PASSO: Duration = Duration::from_millis(100);
 const ITENS_DA_AMOSTRA: usize = 2_481;
 const ARQUIVOS_SOLTOS: usize = 128;
+const SOLTOS_COM_FALHA: usize = 24;
+const QUE_SUMIRAM: usize = 9;
 const PASSOS_ATE_O_MEIO: usize = 24;
 const MEIO_DO_PAINEL: Point<Pixels> = point(px(600.0), px(400.0));
 const VOLTAS_ATE_O_AVISO: usize = 12;
@@ -183,6 +185,27 @@ fn fotografar_importacao(provisoria: &Path, saida: &str) -> Resultado<()> {
     })
 }
 
+fn fotografar_de_fora(provisoria: &Path, saida: &str) -> Resultado<()> {
+    let mut arquivos = copiar_fotos(provisoria)?;
+    arquivos.truncate(SOLTOS_COM_FALHA);
+    for sumiu in &arquivos[..QUE_SUMIRAM] {
+        std::fs::remove_file(sumiu)?;
+    }
+    let mut cx = sem_janela()?;
+    let (_, largura, altura) = JANELAS[0];
+    for (modo, nome) in MODOS {
+        let janela = abrir_janela(provisoria, (largura, altura), &mut cx)?;
+        cx.update(|cx| trocar_modo(cx, modo));
+        assentar(janela, &mut cx)?;
+        passar_com_arquivos(janela, &arquivos, &mut cx)?;
+        soltar(janela, &mut cx)?;
+        esperar_o_aviso(janela, &mut cx)?;
+        cx.capture_screenshot(janela)?
+            .save(format!("{saida}-de-fora-{nome}.png"))?;
+    }
+    Ok(())
+}
+
 fn clicar(
     janela: AnyWindowHandle,
     botao: MouseButton,
@@ -340,6 +363,10 @@ fn main() -> Resultado<()> {
             com_amostra(amostra.as_ref())?;
             fotografar_importacao(amostra.as_ref(), saida)
         }
+        [saida, "--amostra", amostra, "de-fora"] => {
+            com_amostra(amostra.as_ref())?;
+            fotografar_de_fora(amostra.as_ref(), saida)
+        }
         [saida, "--amostra", amostra, "lixeira"] => {
             com_amostra(amostra.as_ref())?;
             fotografar_lixeira(amostra.as_ref(), saida)
@@ -353,7 +380,7 @@ fn main() -> Resultado<()> {
             fotografar(provisoria.path(), saida)
         }
         _ => Err(
-            "use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar | lixeira | colar]]"
+            "use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar | de-fora | lixeira | colar]]"
                 .into(),
         ),
     }

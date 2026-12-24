@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,14 +8,15 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, PathPromptOptions, PlatformInput, Styled, Task,
     WeakEntity, Window, div,
 };
-use rookery::cli::{contar, escrever_numero};
-use rookery::store::{Biblioteca, Erro, PastaId};
+use rookery::cli::escrever_numero;
+use rookery::store::{Biblioteca, PastaId};
 use rookery::ui::{AreaDeSoltar, Aviso, Botao, BotaoDeIcone, Destaque, Icone, Vazio};
 
+use super::de_fora::{Fim, Relato};
 use super::{Situacao, Tela};
 use crate::colagem::ImagemColada;
 use crate::endereco::autor;
-use crate::importar::{Falha, Importacao};
+use crate::importar::{DeFora, Importacao};
 use crate::lugar::Lugar;
 
 const ESPERA_PELO_AVISO: Duration = Duration::from_millis(200);
@@ -35,12 +37,6 @@ pub enum Arraste {
 pub enum Chegada {
     Arquivos(Vec<PathBuf>),
     Imagem(ImagemColada),
-}
-
-enum Fim {
-    Completo,
-    Cancelado,
-    Impedido(Erro),
 }
 
 impl Tela {
@@ -120,12 +116,17 @@ impl Tela {
         self.importacao = cx.spawn_in(janela, async move |tela, cx| {
             anterior.await;
             let abrindo = cx.background_spawn(async move {
-                Importacao::nova(Biblioteca::abrir(&*pasta, autor())?, &origens, destino)
+                Biblioteca::abrir(&*pasta, autor())
+                    .and_then(|biblioteca| Importacao::nova(biblioteca, &origens, destino))
+                    .map_err(|erro| (erro, origens))
             });
             let _a_janela_fechou = match abrindo.await {
                 Ok(importacao) => acompanhar(&tela, importacao, cx).await,
-                Err(erro) => tela.update_in(cx, |tela, janela, cx| {
+                Err((erro, origens)) => tela.update_in(cx, |tela, janela, cx| {
                     tela.avisar(Aviso::erro(erro.to_string()), janela, cx);
+                    let de_fora = origens.into_iter().map(DeFora::sem_vez).collect();
+                    let relato = Relato::novo(de_fora, Fim::Impedido(erro));
+                    tela.mostrar_relato(Rc::new(relato), janela, cx);
                 }),
             };
         });
@@ -258,7 +259,7 @@ async fn acompanhar(
         cx.background_executor().timer(ESPERA_PELO_AVISO).await;
     }
     tela.update_in(cx, |tela, janela, cx| {
-        tela.avisar(resumo(&importacao, &fim), janela, cx);
+        tela.encerrar(importacao, fim, janela, cx);
     })
 }
 
@@ -290,45 +291,4 @@ pub fn convite(cx: &mut Context<Tela>) -> impl IntoElement + use<> {
 fn fracao(feitos: usize, total: usize) -> f32 {
     let em_mil = feitos.saturating_mul(1000) / total.max(1);
     f32::from(u16::try_from(em_mil).unwrap_or(1000)) / 1000.0
-}
-
-fn resumo(importacao: &Importacao, fim: &Fim) -> Aviso {
-    let guardados = contar(
-        importacao.guardados(),
-        "arquivo guardado",
-        "arquivos guardados",
-    );
-    match (fim, importacao.falhas()) {
-        (Fim::Impedido(erro), _) => Aviso::erro(format!("{guardados} antes de parar: {erro}")),
-        (Fim::Cancelado, _) => {
-            let fora = importacao.total() - importacao.feitos();
-            Aviso::novo(format!(
-                "Cancelado. {guardados}, {} de fora.",
-                escrever_numero(fora)
-            ))
-        }
-        (Fim::Completo, []) if importacao.total() == 0 => {
-            Aviso::novo("Não havia arquivos para guardar.")
-        }
-        (Fim::Completo, []) => Aviso::novo(format!("{guardados}.")),
-        (Fim::Completo, [primeira, outras @ ..]) => {
-            Aviso::erro(format!("{guardados}. {}", dizer_falhas(primeira, outras)))
-        }
-    }
-}
-
-fn dizer_falhas(primeira: &Falha, outras: &[Falha]) -> String {
-    let nome = primeira
-        .caminho
-        .file_name()
-        .unwrap_or(primeira.caminho.as_os_str())
-        .to_string_lossy();
-    match outras.len() {
-        0 => format!("{nome} ficou de fora: {}", primeira.erro),
-        mais => format!(
-            "{nome} e mais {} ficaram de fora: {}",
-            escrever_numero(mais),
-            primeira.erro
-        ),
-    }
 }

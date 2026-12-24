@@ -6,9 +6,24 @@ use rookery::store::{Biblioteca, Erro, ItemId, Pasta, PastaId, Preparado, em_par
 
 const ARQUIVOS_POR_PASSO: usize = 8;
 
-pub struct Falha {
+pub enum Motivo {
+    Falhou(Erro),
+    PastaFechada,
+    SemVez,
+}
+
+pub struct DeFora {
     pub caminho: PathBuf,
-    pub erro: Erro,
+    pub motivo: Motivo,
+}
+
+impl DeFora {
+    pub const fn sem_vez(caminho: PathBuf) -> Self {
+        Self {
+            caminho,
+            motivo: Motivo::SemVez,
+        }
+    }
 }
 
 pub struct Importacao {
@@ -19,7 +34,8 @@ pub struct Importacao {
     pendentes: IntoIter<Achado>,
     total: usize,
     guardados: usize,
-    falhas: Vec<Falha>,
+    falhas: Vec<DeFora>,
+    sem_vez: Vec<PathBuf>,
 }
 
 impl Importacao {
@@ -41,6 +57,7 @@ impl Importacao {
             pendentes: achados.arquivos.into_iter(),
             guardados: 0,
             falhas: achados.falhas,
+            sem_vez: Vec::new(),
         })
     }
 
@@ -56,8 +73,20 @@ impl Importacao {
         self.guardados
     }
 
-    pub fn falhas(&self) -> &[Falha] {
+    pub fn falhas(&self) -> &[DeFora] {
         &self.falhas
+    }
+
+    pub const fn quantos_de_fora(&self) -> usize {
+        self.total - self.guardados
+    }
+
+    pub fn de_fora(self) -> Vec<DeFora> {
+        let pendentes = self.pendentes.map(|achado| achado.caminho);
+        let sem_vez = self.sem_vez.into_iter().chain(pendentes);
+        let mut de_fora = self.falhas;
+        de_fora.extend(sem_vez.map(DeFora::sem_vez));
+        de_fora
     }
 
     pub fn falta(&self) -> bool {
@@ -71,23 +100,8 @@ impl Importacao {
         let preparados = em_paralelo(&passo, &|_, _| {}, |achado| {
             Biblioteca::preparar(&pasta, &achado.caminho)
         });
-        let mut prontos = Vec::new();
-        let mut lugares = Vec::new();
-        let mut impedimento = None;
-        for (achado, preparado) in passo.into_iter().zip(preparados) {
-            match preparado {
-                Ok(pronto) => {
-                    prontos.push(pronto);
-                    lugares.push(achado.pasta);
-                }
-                Err(erro) if impede_os_seguintes(&erro) => impedimento = Some(erro),
-                Err(erro) => self.falhas.push(Falha {
-                    caminho: achado.caminho,
-                    erro,
-                }),
-            }
-        }
-        self.registrar(&prontos, &lugares)?;
+        let (prontos, achados, impedimento) = self.separar(passo, preparados);
+        self.registrar(&prontos, achados)?;
         if let Some(erro) = impedimento {
             return Err(erro);
         }
@@ -97,12 +111,47 @@ impl Importacao {
         Ok(())
     }
 
-    fn registrar(&mut self, prontos: &[Preparado], lugares: &[Option<usize>]) -> Result<(), Erro> {
-        let guardados = self.biblioteca.registrar(prontos)?;
+    fn separar(
+        &mut self,
+        passo: Vec<Achado>,
+        preparados: Vec<Result<Preparado, Erro>>,
+    ) -> (Vec<Preparado>, Vec<Achado>, Option<Erro>) {
+        let mut prontos = Vec::new();
+        let mut achados = Vec::new();
+        let mut impedimento = None;
+        for (achado, preparado) in passo.into_iter().zip(preparados) {
+            match preparado {
+                Ok(pronto) => {
+                    prontos.push(pronto);
+                    achados.push(achado);
+                }
+                Err(erro) if impede_os_seguintes(&erro) => {
+                    self.sem_vez.push(achado.caminho);
+                    impedimento = Some(erro);
+                }
+                Err(erro) => self.falhas.push(DeFora {
+                    caminho: achado.caminho,
+                    motivo: Motivo::Falhou(erro),
+                }),
+            }
+        }
+        (prontos, achados, impedimento)
+    }
+
+    fn registrar(&mut self, prontos: &[Preparado], achados: Vec<Achado>) -> Result<(), Erro> {
+        let guardados = match self.biblioteca.registrar(prontos) {
+            Ok(guardados) => guardados,
+            Err(erro) => {
+                let caminhos = achados.into_iter().map(|achado| achado.caminho);
+                self.sem_vez.extend(caminhos);
+                return Err(erro);
+            }
+        };
         self.guardados += guardados.len();
         let mut por_pasta: BTreeMap<Option<usize>, Vec<ItemId>> = BTreeMap::new();
-        for (guardado, lugar) in guardados.into_iter().zip(lugares) {
-            por_pasta.entry(*lugar).or_default().push(guardado.item());
+        for (guardado, achado) in guardados.into_iter().zip(achados) {
+            let itens = por_pasta.entry(achado.pasta).or_default();
+            itens.push(guardado.item());
         }
         for (lugar, itens) in por_pasta {
             if let Some(pasta) = self.pasta_do_lugar(lugar)? {
@@ -163,7 +212,7 @@ struct Achados {
     biblioteca: PathBuf,
     pastas: Vec<PastaAchada>,
     arquivos: Vec<Achado>,
-    falhas: Vec<Falha>,
+    falhas: Vec<DeFora>,
 }
 
 impl Achados {
@@ -187,7 +236,17 @@ impl Achados {
                 pasta: mae,
             }),
             Ok(_) => {}
-            Err(causa) => self.anotar_falha(caminho, causa),
+            Err(causa) => {
+                let caminho = caminho.to_owned();
+                let erro = Erro::Arquivo {
+                    caminho: caminho.clone(),
+                    causa,
+                };
+                self.falhas.push(DeFora {
+                    caminho,
+                    motivo: Motivo::Falhou(erro),
+                });
+            }
         }
     }
 
@@ -195,9 +254,12 @@ impl Achados {
         let Some(nome) = caminho.file_name() else {
             return;
         };
-        let mut dentro = match conteudo(caminho) {
-            Ok(dentro) => dentro,
-            Err(causa) => return self.anotar_falha(caminho, causa),
+        let Ok(mut dentro) = conteudo(caminho) else {
+            self.falhas.push(DeFora {
+                caminho: caminho.to_owned(),
+                motivo: Motivo::PastaFechada,
+            });
+            return;
         };
         dentro.sort();
         let esta = self.pastas.len();
@@ -211,16 +273,6 @@ impl Achados {
                 self.juntar(&filho, Some(esta));
             }
         }
-    }
-
-    fn anotar_falha(&mut self, caminho: &Path, causa: std::io::Error) {
-        self.falhas.push(Falha {
-            caminho: caminho.to_owned(),
-            erro: Erro::Arquivo {
-                caminho: caminho.to_owned(),
-                causa,
-            },
-        });
     }
 }
 
@@ -250,12 +302,13 @@ fn inteiro(caminho: &Path) -> PathBuf {
 mod testes {
     use std::collections::BTreeMap;
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
 
-    use rookery::store::{Biblioteca, Consulta, Leitor, Regra};
+    use rookery::store::{Biblioteca, Consulta, Erro, Leitor, Regra};
     use tempfile::TempDir;
 
-    use super::{ARQUIVOS_POR_PASSO, Importacao};
+    use super::{ARQUIVOS_POR_PASSO, DeFora, Importacao, Motivo};
     use crate::endereco::autor;
 
     struct Bancada {
@@ -442,6 +495,73 @@ mod testes {
             .map(|falha| falha.caminho.as_path())
             .collect();
         assert_eq!(falharam, [sumiu.as_path()]);
+    }
+
+    #[test]
+    fn a_pasta_sem_permissao_aparece_como_pasta() {
+        let bancada = Bancada::nova();
+        bancada.escrever("Aves/pega.txt");
+        bancada.escrever("Aves/Fechada/corvo.txt");
+        let fechada = bancada.lugar.path().join("Aves/Fechada");
+        let permitir = |modo| {
+            fs::set_permissions(&fechada, fs::Permissions::from_mode(modo))
+                .expect("a pasta é deste usuário");
+        };
+        permitir(0o000);
+        let importacao = bancada.importar(&[bancada.lugar.path().join("Aves")]);
+        permitir(0o755);
+        assert_eq!(importacao.guardados(), 1);
+        let de_fora = importacao.de_fora();
+        assert_eq!(de_fora.len(), 1);
+        assert_eq!(de_fora[0].caminho, fechada);
+        assert!(matches!(de_fora[0].motivo, Motivo::PastaFechada));
+    }
+
+    #[test]
+    fn apagar_a_pasta_de_destino_no_meio_deixa_na_lista_o_que_nao_entrou() {
+        let bancada = Bancada::nova();
+        let destino = bancada
+            .biblioteca()
+            .criar_pasta("Viagem", None)
+            .expect("a pasta é criada");
+        let mut origens = vec![bancada.lugar.path().join("sumiu.txt")];
+        origens.extend(
+            (0..ARQUIVOS_POR_PASSO * 3).map(|numero| bancada.escrever(&format!("{numero}.txt"))),
+        );
+        let mut importacao = Importacao::nova(bancada.biblioteca(), &origens, Some(destino))
+            .expect("a biblioteca responde");
+        importacao.avancar().expect("os arquivos entram");
+        bancada
+            .biblioteca()
+            .apagar_pasta(destino)
+            .expect("a pasta existe");
+        assert!(importacao.avancar().is_err());
+        assert_eq!(importacao.guardados(), bancada.quantos());
+        assert_eq!(
+            importacao.guardados() + importacao.quantos_de_fora(),
+            importacao.total()
+        );
+        let mut esperados = origens.split_off(ARQUIVOS_POR_PASSO * 2 + 1);
+        esperados.insert(0, bancada.lugar.path().join("sumiu.txt"));
+        assert_eq!(caminhos(importacao.de_fora()), esperados);
+    }
+
+    #[test]
+    fn o_arquivo_que_encheu_o_disco_tambem_fica_na_lista() {
+        let bancada = Bancada::nova();
+        let origens = [bancada.escrever("pega.txt"), bancada.escrever("corvo.txt")];
+        let mut importacao = bancada.importacao(&origens);
+        let passo = importacao.pendentes.by_ref().collect();
+        let cheio = || Err(Erro::DiscoCheio { faltam: 1 });
+        let (prontos, _, impedimento) = importacao.separar(passo, vec![cheio(), cheio()]);
+        assert!(prontos.is_empty());
+        assert!(matches!(impedimento, Some(Erro::DiscoCheio { .. })));
+        assert_eq!(importacao.quantos_de_fora(), 2);
+        assert_eq!(caminhos(importacao.de_fora()), origens);
+    }
+
+    fn caminhos(de_fora: Vec<DeFora>) -> Vec<PathBuf> {
+        de_fora.into_iter().map(|de_fora| de_fora.caminho).collect()
     }
 
     #[test]
