@@ -7,7 +7,7 @@ use std::time::Duration;
 use apoio::{Acervo, Prova};
 use gpui::{
     ClipboardItem, Image, ImageFormat, Modifiers, MouseButton, MouseDownEvent, Pixels,
-    PlatformInput, Point, TestAppContext, point, px,
+    PlatformInput, Point, TestAppContext, point, px, size,
 };
 use image::{Rgb, RgbImage};
 use rookery::store::{Consulta, Lugar};
@@ -27,6 +27,11 @@ const TECLAS_DO_MOSAICO: [&str; 12] = [
     "home",
     "end",
 ];
+const BOTAO_DA_BARRA: Point<Pixels> = point(px(96.0), px(28.0));
+const LARGURA_LARGA: f32 = 1400.0;
+const LARGURA_ESTREITA: f32 = 700.0;
+const LARGURA_COMPACTA: f32 = 400.0;
+const ALTURA: Pixels = px(700.0);
 const PERGUNTA: &str = "Mover 1 item para a lixeira?";
 
 fn copiar_imagem(prova: &Prova) {
@@ -105,6 +110,107 @@ fn com_o_menu_aberto_as_teclas_nao_chegam_as_fotos(cx: &mut TestAppContext) {
         dar_tempo(&mut prova);
         nada_mudou(&acervo, &mut prova, tecla);
     }
+}
+
+fn mudar_a_largura(prova: &mut Prova, largura: f32) {
+    prova.cx.simulate_resize(size(px(largura), ALTURA));
+    dar_tempo(prova);
+}
+
+fn abrir_a_barra_por_cima(prova: &mut Prova, largura: f32) {
+    mudar_a_largura(prova, largura);
+    assert!(!barra_a_vista(prova), "a barra já estava aberta");
+    let botao = prova
+        .nomes("Button")
+        .into_iter()
+        .find(|nome| nome.ends_with(" a barra"))
+        .expect("há um botão para a barra");
+    prova.acionar(&botao);
+    dar_tempo(prova);
+    assert!(barra_a_vista(prova), "{botao} não abriu a barra");
+}
+
+fn barra_a_vista(prova: &mut Prova) -> bool {
+    prova.nomes("Button").iter().any(|nome| nome == "Recentes")
+}
+
+fn as_teclas_nao_passam_da_barra(acervo: &Acervo, prova: &mut Prova) {
+    for tecla in TECLAS_DO_MOSAICO {
+        assert!(barra_a_vista(prova), "a barra fechou antes de {tecla}");
+        prova.teclar(tecla);
+        dar_tempo(prova);
+        nada_mudou(acervo, prova, tecla);
+    }
+    prova.teclar("enter");
+    dar_tempo(prova);
+    nada_mudou(acervo, prova, "enter");
+}
+
+#[gpui::test]
+fn com_a_barra_por_cima_as_teclas_nao_chegam_as_fotos(cx: &mut TestAppContext) {
+    for largura in [LARGURA_ESTREITA, LARGURA_COMPACTA] {
+        let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
+        let mut prova = com_uma_foto_escolhida(&acervo, cx);
+        abrir_a_barra_por_cima(&mut prova, largura);
+        as_teclas_nao_passam_da_barra(&acervo, &mut prova);
+    }
+}
+
+#[gpui::test]
+fn abrir_a_barra_com_o_mouse_tambem_tira_as_teclas_das_fotos(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
+    let mut prova = com_uma_foto_escolhida(&acervo, cx);
+    mudar_a_largura(&mut prova, LARGURA_ESTREITA);
+    prova.ir_ate("Itens");
+    prova.clicar(MouseButton::Left, BOTAO_DA_BARRA);
+    dar_tempo(&mut prova);
+    as_teclas_nao_passam_da_barra(&acervo, &mut prova);
+}
+
+#[gpui::test]
+fn fechar_a_barra_devolve_as_teclas_com_a_mesma_escolha(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
+    let mut prova = com_uma_foto_escolhida(&acervo, cx);
+    abrir_a_barra_por_cima(&mut prova, LARGURA_ESTREITA);
+    prova.teclar("escape");
+    dar_tempo(&mut prova);
+    assert!(!barra_a_vista(&mut prova));
+    nada_mudou(&acervo, &mut prova, "esc");
+    prova.teclar("backspace");
+    prova.esperar_itens(&["gralha"]);
+}
+
+#[gpui::test]
+fn levar_o_foco_as_fotos_fecha_a_barra_que_esta_por_cima(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
+    let mut prova = com_uma_foto_escolhida(&acervo, cx);
+    abrir_a_barra_por_cima(&mut prova, LARGURA_ESTREITA);
+    prova.ir_ate("Itens");
+    dar_tempo(&mut prova);
+    assert!(!barra_a_vista(&mut prova));
+    nada_mudou(&acervo, &mut prova, "tab");
+    prova.teclar("end");
+    assert_eq!(prova.escolhidos(), ["gralha"]);
+}
+
+#[gpui::test]
+fn com_a_barra_ao_lado_das_fotos_as_teclas_valem(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["corvo", "gralha", "pega"]);
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    prova.ir_ate("Itens");
+    prova.teclar("home");
+    prova.ir_ate("Recentes");
+    prova.teclar("backspace");
+    prova.esperar_itens(&["corvo", "gralha"]);
+    abrir_a_barra_por_cima(&mut prova, LARGURA_ESTREITA);
+    mudar_a_largura(&mut prova, LARGURA_LARGA);
+    assert!(barra_a_vista(&mut prova));
+    copiar_imagem(&prova);
+    prova.teclar("cmd-v");
+    prova.esperar("a imagem colada", |_| {
+        contar(&acervo, Lugar::Biblioteca) == 3
+    });
 }
 
 #[gpui::test]

@@ -14,8 +14,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Task, Window, div,
+    AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Render, Styled, Task, Window, div, prelude::FluentBuilder,
 };
 use rookery::store::{Erro, Ordem};
 use rookery::ui::{
@@ -106,6 +106,11 @@ impl Tela {
             if cx.tema().modo != modo {
                 trocar_modo(cx, modo);
             }
+        })
+        .detach();
+        let foco_das_fotos = mosaico.focus_handle(cx);
+        cx.on_focus_in(&foco_das_fotos, janela, |_, janela, cx| {
+            cx.defer_in(janela, |tela, _, cx| tela.mostrar_as_fotos(cx));
         })
         .detach();
         let foco = cx.focus_handle();
@@ -216,10 +221,7 @@ impl Tela {
             .coluna_lateral(self.barra)
             .por_cima(self.por_cima)
             .ao_recolher(move |_, cx| {
-                let _a_tela_fechou = tela.update(cx, |tela, cx| {
-                    tela.por_cima = PorCima::Nada;
-                    cx.notify();
-                });
+                let _a_tela_fechou = tela.update(cx, Self::mostrar_as_fotos);
             });
         let Situacao::Aberta(retrato) = &self.situacao else {
             return moldura;
@@ -255,7 +257,26 @@ impl Tela {
         }
     }
 
-    fn com_atalhos(&self, conteudo: AnyElement, cx: &mut Context<Self>) -> impl IntoElement {
+    fn algo_por_cima_das_fotos(&self, janela: &Window) -> bool {
+        let quebra = Quebra::da_largura(janela.viewport_size().width);
+        match self.por_cima {
+            PorCima::Nada => false,
+            PorCima::Barra => quebra < Quebra::Media,
+            PorCima::Inspetor => quebra < Quebra::Larga,
+        }
+    }
+
+    fn mostrar_as_fotos(&mut self, cx: &mut Context<Self>) {
+        self.por_cima = PorCima::Nada;
+        cx.notify();
+    }
+
+    fn com_atalhos(
+        &self,
+        conteudo: AnyElement,
+        janela: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
             .relative()
             .size_full()
@@ -263,12 +284,18 @@ impl Tela {
             .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
                 tela.escolher_arquivos(janela, cx);
             }))
-            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
+            .when(!self.algo_por_cima_das_fotos(janela), |tela| {
+                Self::com_atalhos_das_fotos(tela, cx)
+            })
+            .child(conteudo)
+            .child(self.avisos.clone())
+    }
+
+    fn com_atalhos_das_fotos(tela: Div, cx: &mut Context<Self>) -> Div {
+        tela.on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
             .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
                 tela.mover_escolhidos(janela, cx);
             }))
-            .child(conteudo)
-            .child(self.avisos.clone())
     }
 
     fn barra_escondida(&self, quebra: Quebra) -> bool {
@@ -290,7 +317,7 @@ impl Render for Tela {
         Self::perceber_arquivos(div(), cx)
             .relative()
             .size_full()
-            .child(self.com_atalhos(conteudo, cx))
+            .child(self.com_atalhos(conteudo, janela, cx))
             .child(self.menu.clone())
             .children(self.pergunta.clone())
     }
