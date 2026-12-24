@@ -1,6 +1,8 @@
 #[expect(dead_code, reason = "cada teste usa uma parte do apoio")]
 mod apoio;
 
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -206,6 +208,27 @@ fn cada_arquivo_que_ficou_de_fora_continua_na_tela_depois_do_aviso(cx: &mut Test
     prova.cx.executor().advance_clock(MAIS_QUE_UM_AVISO);
     prova.esperar("o aviso sair", |prova| prova.nomes("Alert").is_empty());
     esperar_na_lista(&mut prova, &["0.txt", "1.txt", "2.txt"]);
+}
+
+#[gpui::test]
+fn a_foto_sem_permissao_dentro_da_pasta_diz_o_motivo(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["pega"]);
+    let viagem = acervo.pasta().join("Viagem");
+    std::fs::create_dir(&viagem).expect("a pasta aceita escrita");
+    for nome in ["corvo", "gralha"] {
+        std::fs::rename(acervo.foto(nome), viagem.join(format!("{nome}.png")))
+            .expect("a foto muda de pasta");
+    }
+    std::fs::set_permissions(viagem.join("corvo.png"), Permissions::from_mode(0o000))
+        .expect("a foto é deste usuário");
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    prova.soltar(MEIO_DO_PAINEL, &[viagem]);
+    prova.esperar_itens(&["gralha", "pega"]);
+    esperar_na_lista(
+        &mut prova,
+        &["corvo.png", "Viagem", "Sem permissão para ler."],
+    );
 }
 
 #[gpui::test]
