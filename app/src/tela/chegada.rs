@@ -220,7 +220,7 @@ impl Tela {
         if let Arraste::Arquivos(caminhos) = arraste
             && cx.stop_active_drag(janela)
         {
-            self.trazer(caminhos, self.lugar.destino(), janela, cx);
+            self.trazer(caminhos, self.destino_que_fica(cx), janela, cx);
         }
     }
 

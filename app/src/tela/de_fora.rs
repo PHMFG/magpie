@@ -139,7 +139,8 @@ impl Tela {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let aviso = resumo(&importacao, &fim);
+        let onde = self.dizer_onde_ficou(&importacao);
+        let aviso = resumo(&importacao, &fim, onde.as_deref());
         let so_cancelou = matches!(fim, Fim::Cancelado) && importacao.falhas().is_empty();
         let de_fora = importacao.de_fora();
         if de_fora.is_empty() {
@@ -249,12 +250,16 @@ fn linha(indice: usize, de_fora: &DeFora, fim: &Fim, cx: &App) -> impl IntoEleme
         )
 }
 
-fn resumo(importacao: &Importacao, fim: &Fim) -> Aviso {
+fn resumo(importacao: &Importacao, fim: &Fim, onde: Option<&str>) -> Aviso {
     let guardados = contar(
         importacao.guardados(),
         "arquivo guardado",
         "arquivos guardados",
     );
+    let guardados = match onde {
+        Some(onde) => format!("{guardados} {onde}"),
+        None => guardados,
+    };
     let de_fora = escrever_numero(importacao.quantos_de_fora());
     match (fim, importacao.falhas()) {
         (Fim::Impedido(erro), _) => Aviso::erro(format!(
