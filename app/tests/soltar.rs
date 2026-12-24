@@ -114,8 +114,7 @@ fn com_o_menu_aberto_o_arquivo_entra_e_o_menu_vale_para_a_mesma_foto(cx: &mut Te
     prova.esperar_texto("MenuItem", "Mover para a lixeira");
     prova.soltar(MEIO_DO_PAINEL, &[corvo]);
     prova.esperar_itens(&["corvo", "pega"]);
-    prova.teclar("down");
-    prova.teclar("enter");
+    prova.escolher_no_menu("Mover para a lixeira");
     prova.esperar_itens(&["corvo"]);
 }
 

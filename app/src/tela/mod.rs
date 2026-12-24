@@ -22,7 +22,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement,
     IntoElement, ParentElement, Render, Styled, Task, Window, div, prelude::FluentBuilder,
 };
-use rookery::store::{Erro, Ordem};
+use rookery::store::{Erro, Ordem, PastaId};
 use rookery::ui::{
     Aviso, Avisos, Botao, Coluna, ComTema, Dialogo, EventoDoMosaico, Icone, Legenda, Menu, Moldura,
     Mosaico, PorCima, Quebra, Vazio, acoes, trocar_modo,
@@ -78,6 +78,7 @@ pub struct Tela {
     gravacao: Task<()>,
     saindo: HashSet<Ordem>,
     pergunta: Option<Entity<Dialogo>>,
+    pasta_da_pergunta: Option<PastaId>,
     ultimo_relato: Option<Rc<Relato>>,
     relatos_na_fila: VecDeque<Rc<Relato>>,
     menu: Entity<Menu>,
@@ -143,6 +144,7 @@ impl Tela {
             gravacao: Task::ready(()),
             saindo: HashSet::new(),
             pergunta: None,
+            pasta_da_pergunta: None,
             ultimo_relato: None,
             relatos_na_fila: VecDeque::new(),
             menu: cx.new(|cx| Menu::novo("Ações do item", [], cx)),
