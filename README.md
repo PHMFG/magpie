@@ -37,6 +37,12 @@ cd magpie && cargo run --release -p magpie -- --library PASTA_DA_BIBLIOTECA
 
 Sem `--library`, o Magpie abre a última biblioteca usada. Se não houver nenhuma, ele cria uma em `Imagens/Biblioteca by ph` quando você escolhe ou solta os primeiros arquivos.
 
+Já tinha uma biblioteca antes do Rookery `v0.2.0`? Na primeira abertura ela passa para o formato novo, com uma cópia do banco antes. As miniaturas antigas de fotos do iPhone continuam com a cor um pouco errada até você fechar o app e rodar, com o programa [`rookery`](https://github.com/PHMFG/rookery) instalado:
+
+```bash
+rookery rebuild --library PASTA_DA_BIBLIOTECA
+```
+
 Para conferir o código antes de enviar uma mudança:
 
 ```bash

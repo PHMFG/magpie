@@ -24,8 +24,8 @@ use gpui::{
 };
 use rookery::store::{Erro, Ordem, PastaId};
 use rookery::ui::{
-    Aviso, Avisos, Botao, Coluna, ComTema, Dialogo, EventoDoMosaico, Icone, Legenda, Menu, Moldura,
-    Mosaico, PorCima, Quebra, Vazio, acoes, trocar_modo,
+    Aviso, Avisos, Botao, Coluna, Dialogo, EventoDoMosaico, Icone, Legenda, Menu, Moldura, Mosaico,
+    PorCima, Quebra, Vazio, acoes,
 };
 
 use self::chegada::{Arraste, Chegada, Ritmo};
@@ -33,7 +33,7 @@ use self::de_fora::Relato;
 use crate::endereco::Endereco;
 use crate::janela::{
     AdicionarAPasta, CONTEXTO_DOS_ITENS, EscolherPasta, Importar, MoverParaLixeira, NovaPasta,
-    VerDeFora, modo_do_sistema,
+    VerDeFora,
 };
 use crate::lista::Nenhuma;
 use crate::lugar::Lugar;
@@ -115,13 +115,6 @@ impl Tela {
                 EventoDoMosaico::Abriu(_) | EventoDoMosaico::PediuPrevia(_) => {}
             },
         )
-        .detach();
-        cx.observe_window_appearance(janela, |_, janela, cx| {
-            let modo = modo_do_sistema(janela.appearance());
-            if cx.tema().modo != modo {
-                trocar_modo(cx, modo);
-            }
-        })
         .detach();
         let foco_das_fotos = mosaico.focus_handle(cx);
         cx.on_focus_in(&foco_das_fotos, janela, |_, janela, cx| {

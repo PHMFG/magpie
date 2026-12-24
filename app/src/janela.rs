@@ -1,9 +1,11 @@
 use gpui::{
     App, AppContext, Bounds, Entity, KeyBinding, Menu, MenuItem, Size, TitlebarOptions, Window,
-    WindowAppearance, WindowBounds, WindowOptions, actions, point, px, size,
+    WindowBounds, WindowOptions, actions, point, px, size,
 };
 use rookery::tokens::Modo;
-use rookery::ui::{Palco, acoes, iniciar, trocar_glifo};
+use rookery::ui::{
+    Aspecto, Palco, acoes, acompanhar_sistema, iniciar, trocar_aspecto, trocar_glifo,
+};
 
 use crate::endereco::{APP, Endereco};
 use crate::marca::{MAGPIE, MOLDURA};
@@ -42,9 +44,11 @@ pub fn preparar(modo: Modo, cx: &mut App) -> gpui::Result<()> {
 }
 
 pub fn abrir(endereco: Endereco, vigilia: Vigilia, cx: &mut App) {
-    preparar(modo_do_sistema(cx.window_appearance()), cx).expect("as fontes vêm no pacote");
+    preparar(Modo::Claro, cx).expect("as fontes vêm no pacote");
+    trocar_aspecto(cx, Aspecto::DoSistema);
     ligar_o_menu(cx);
     let abertura = cx.open_window(opcoes(cx), move |janela, cx| {
+        acompanhar_sistema(janela, cx);
         raiz(endereco, vigilia, janela, cx)
     });
     cx.spawn(async move |cx| {
@@ -68,13 +72,6 @@ pub fn raiz(
 ) -> Entity<Palco> {
     let tela = cx.new(|cx| Tela::nova(endereco, vigilia, janela, cx));
     cx.new(|cx| Palco::novo(tela, janela, cx))
-}
-
-pub const fn modo_do_sistema(aparencia: WindowAppearance) -> Modo {
-    match aparencia {
-        WindowAppearance::Light | WindowAppearance::VibrantLight => Modo::Claro,
-        WindowAppearance::Dark | WindowAppearance::VibrantDark => Modo::Escuro,
-    }
 }
 
 fn opcoes(cx: &App) -> WindowOptions {
