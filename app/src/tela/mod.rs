@@ -1,6 +1,7 @@
 mod barra;
 mod chegada;
 mod colar;
+mod de_fora;
 mod ferramentas;
 mod gravacao;
 mod inspetor;
@@ -9,8 +10,9 @@ mod lixeira;
 mod pergunta;
 mod primeira_vez;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -24,8 +26,9 @@ use rookery::ui::{
 };
 
 use self::chegada::{Arraste, Chegada, Ritmo};
+use self::de_fora::Relato;
 use crate::endereco::Endereco;
-use crate::janela::{Importar, MoverParaLixeira, modo_do_sistema};
+use crate::janela::{Importar, MoverParaLixeira, VerDeFora, modo_do_sistema};
 use crate::lista::Nenhuma;
 use crate::lugar::Lugar;
 use crate::nomes::Nomes;
@@ -69,6 +72,8 @@ pub struct Tela {
     gravacao: Task<()>,
     saindo: HashSet<Ordem>,
     pergunta: Option<Entity<Dialogo>>,
+    ultimo_relato: Option<Rc<Relato>>,
+    relatos_na_fila: VecDeque<Rc<Relato>>,
     menu: Entity<Menu>,
     leitura: Task<()>,
     contagem: Task<()>,
@@ -136,6 +141,8 @@ impl Tela {
             gravacao: Task::ready(()),
             saindo: HashSet::new(),
             pergunta: None,
+            ultimo_relato: None,
+            relatos_na_fila: VecDeque::new(),
             menu: cx.new(|cx| Menu::novo("Ações do item", [], cx)),
             leitura: Task::ready(()),
             contagem: Task::ready(()),
@@ -284,6 +291,11 @@ impl Tela {
             .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
                 tela.escolher_arquivos(janela, cx);
             }))
+            .when(self.ultimo_relato.is_some(), |tela| {
+                tela.on_action(cx.listener(|tela, _: &VerDeFora, janela, cx| {
+                    tela.ver_o_ultimo_relato(janela, cx);
+                }))
+            })
             .when(!self.algo_por_cima_das_fotos(janela), |tela| {
                 Self::com_atalhos_das_fotos(tela, cx)
             })
