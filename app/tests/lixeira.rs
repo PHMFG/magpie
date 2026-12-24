@@ -1,3 +1,4 @@
+#[expect(dead_code, reason = "cada teste usa uma parte do apoio")]
 mod apoio;
 
 use apoio::{Acervo, Prova};
@@ -42,6 +43,24 @@ fn delete_manda_para_a_lixeira_e_desfazer_traz_com_tudo(cx: &mut TestAppContext)
     assert_eq!(ficha.pastas, [pasta]);
     assert_eq!(ficha.etiquetas, ["ave"]);
     assert_eq!(ficha.nota, "no fio");
+}
+
+#[gpui::test]
+fn desfazer_traz_o_resto_quando_um_item_ja_voltou(cx: &mut TestAppContext) {
+    let (acervo, itens) = Acervo::com_fotos(&["corvo", "gralha", "pega"]);
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    escolher_o_primeiro(&mut prova);
+    prova.teclar("shift-right");
+    prova.teclar("backspace");
+    prova.esperar_texto("Status", "2 itens na lixeira.");
+    acervo
+        .biblioteca()
+        .trazer_da_lixeira(&itens[1..2])
+        .expect("o item volta por outro caminho");
+    prova.acionar("Desfazer");
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    assert!(prova.nomes("Alert").is_empty());
 }
 
 #[gpui::test]
@@ -142,9 +161,7 @@ fn o_menu_do_item_tambem_manda_para_a_lixeira(cx: &mut TestAppContext) {
     let mut prova = acervo.abrir(cx);
     prova.esperar_itens(&["gralha", "pega"]);
     prova.clicar(MouseButton::Right, PRIMEIRA_FOTO);
-    prova.esperar_texto("MenuItem", "Mover para a lixeira");
-    prova.teclar("down");
-    prova.teclar("enter");
+    prova.escolher_no_menu("Mover para a lixeira");
     prova.esperar_itens(&["gralha"]);
 }
 

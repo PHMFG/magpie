@@ -1,11 +1,14 @@
 use std::path::PathBuf;
 
-use gpui::{Context, IntoElement, ParentElement, Styled, div, px};
+use gpui::{
+    Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Styled,
+    div, px,
+};
 use rookery::cli::{escrever_bytes, escrever_numero};
 use rookery::tokens::{espaco, texto};
 use rookery::ui::{
-    BotaoDeIcone, ComTema, Estado, Icone, ItemDeNavegacao, ItensArrastados, Moldura, Onde, Placa,
-    Texto, TituloDeGrupo,
+    BotaoDeIcone, ComTema, Estado, Icone, ItemDeNavegacao, ItensArrastados, Moldura, NivelDaBarra,
+    Onde, Placa, Texto, TituloDeGrupo,
 };
 
 use super::Tela;
@@ -35,6 +38,7 @@ pub fn preencher(
     contagens: Option<&Contagens>,
     cx: &mut Context<Tela>,
 ) -> Moldura {
+    let titulo = titulo_das_pastas(cx);
     let ligar = |item: ItemDeNavegacao, lugar: Lugar| {
         let item = item
             .estado(Estado::from(lugar == retrato.lugar))
@@ -51,6 +55,14 @@ pub fn preencher(
                 tela.trazer(soltos.to_vec(), lugar.destino(), janela, cx);
             })),
         };
+        let item = match lugar {
+            Lugar::Pasta(pasta) => {
+                item.ao_receber(cx.listener(move |tela, _: &ItensArrastados, janela, cx| {
+                    tela.receber_na_pasta(pasta, janela, cx);
+                }))
+            }
+            _ => item,
+        };
         match contagens.and_then(|contagens| contagens.do_lugar(lugar)) {
             Some(itens) => item.contagem(escrever_numero(itens)),
             None => item,
@@ -61,13 +73,24 @@ pub fn preencher(
         .fold(moldura, |moldura, (lugar, icone, nome)| {
             moldura.na_barra(ligar(ItemDeNavegacao::novo(nome, icone, nome), lugar))
         });
-    if !retrato.pastas.is_empty() {
-        moldura = moldura.na_barra(titulo_das_pastas());
-    }
-    for pasta in &retrato.pastas {
-        let item = ItemDeNavegacao::novo(pasta.id.to_string(), Icone::Pasta, pasta.nome.clone())
-            .nivel(pasta.nivel);
-        moldura = moldura.na_barra(ligar(item, Lugar::Pasta(pasta.id)));
+    moldura = moldura.na_barra(titulo);
+    for galho in retrato.pastas.galhos() {
+        let pasta = galho.id;
+        let nivel = match galho.fundura {
+            0 => NivelDaBarra::Primeiro,
+            _ => NivelDaBarra::Segundo,
+        };
+        let item =
+            ItemDeNavegacao::novo(pasta.to_string(), Icone::Pasta, galho.nome.clone()).nivel(nivel);
+        let abrir_menu = cx.listener(move |tela, clique: &MouseDownEvent, janela, cx| {
+            tela.abrir_menu_da_pasta(pasta, clique.position, janela, cx);
+        });
+        moldura = moldura.na_barra(
+            div()
+                .flex_none()
+                .on_mouse_down(MouseButton::Right, abrir_menu)
+                .child(ligar(item, Lugar::Pasta(pasta))),
+        );
     }
     let moldura = moldura.na_barra(div().flex_1());
     match contagens {
@@ -76,10 +99,18 @@ pub fn preencher(
     }
 }
 
-fn titulo_das_pastas() -> impl IntoElement {
+fn titulo_das_pastas(cx: &mut Context<Tela>) -> impl IntoElement + use<> {
+    let criar = BotaoDeIcone::novo("nova-pasta", Icone::Mais, "Nova pasta")
+        .atalho("⇧⌘N")
+        .onde(Onde::Chassi)
+        .ao_clicar(cx.listener(|tela, _, janela, cx| tela.criar_pasta(janela, cx)));
     div()
+        .flex()
+        .items_center()
+        .justify_between()
         .pt(px(espaco::E8))
         .child(TituloDeGrupo::novo("Pastas").onde(Onde::Chassi))
+        .child(criar)
 }
 
 fn rodape(bytes: u64, cx: &mut Context<Tela>) -> impl IntoElement + use<> {

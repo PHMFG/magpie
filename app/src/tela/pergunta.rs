@@ -33,7 +33,9 @@ impl Tela {
         if self.perguntando(cx) {
             return;
         }
-        self.menu.update(cx, |menu, cx| menu.fechar(janela, cx));
+        for menu in [&self.menu, &self.menu_da_pasta] {
+            menu.update(cx, |menu, cx| menu.fechar(janela, cx));
+        }
         let dialogo = cx.new(criar);
         cx.subscribe_in(&dialogo, janela, move |tela, _, resposta, janela, cx| {
             ao_responder(tela, *resposta, janela, cx);

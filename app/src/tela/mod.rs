@@ -6,7 +6,10 @@ mod ferramentas;
 mod gravacao;
 mod inspetor;
 mod leitura;
+mod levados;
 mod lixeira;
+mod menu;
+mod pastas;
 mod pergunta;
 mod primeira_vez;
 
@@ -16,8 +19,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Task, Window, div, prelude::FluentBuilder,
+    AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, Render, Styled, Task, Window, div, prelude::FluentBuilder,
 };
 use rookery::store::{Erro, Ordem};
 use rookery::ui::{
@@ -28,7 +31,10 @@ use rookery::ui::{
 use self::chegada::{Arraste, Chegada, Ritmo};
 use self::de_fora::Relato;
 use crate::endereco::Endereco;
-use crate::janela::{Importar, MoverParaLixeira, VerDeFora, modo_do_sistema};
+use crate::janela::{
+    AdicionarAPasta, CONTEXTO_DOS_ITENS, EscolherPasta, Importar, MoverParaLixeira, NovaPasta,
+    VerDeFora, modo_do_sistema,
+};
 use crate::lista::Nenhuma;
 use crate::lugar::Lugar;
 use crate::nomes::Nomes;
@@ -75,6 +81,7 @@ pub struct Tela {
     ultimo_relato: Option<Rc<Relato>>,
     relatos_na_fila: VecDeque<Rc<Relato>>,
     menu: Entity<Menu>,
+    menu_da_pasta: Entity<Menu>,
     leitura: Task<()>,
     contagem: Task<()>,
     espera: Task<()>,
@@ -139,6 +146,7 @@ impl Tela {
             ultimo_relato: None,
             relatos_na_fila: VecDeque::new(),
             menu: cx.new(|cx| Menu::novo("Ações do item", [], cx)),
+            menu_da_pasta: cx.new(|cx| Menu::novo("Ações da pasta", [], cx)),
             leitura: Task::ready(()),
             contagem: Task::ready(()),
             espera: Task::ready(()),
@@ -213,8 +221,15 @@ impl Tela {
                     .into_any_element(),
             },
             _ if self.arraste == Arraste::Arquivos => self.mosaico_com_arquivos_em_cima(cx),
-            _ => self.mosaico.clone().into_any_element(),
+            _ => self.itens().into_any_element(),
         }
+    }
+
+    fn itens(&self) -> Div {
+        div()
+            .size_full()
+            .key_context(CONTEXTO_DOS_ITENS)
+            .child(self.mosaico.clone())
     }
 
     fn moldura(&self, janela: &Window, cx: &mut Context<Self>) -> Moldura {
@@ -249,6 +264,9 @@ impl Tela {
             moldura = moldura.ferramenta(ferramentas::abrir_barra(cx));
         }
         moldura = moldura.ferramenta(ferramentas::titulo(retrato, cx));
+        if let Lugar::Pasta(pasta) = retrato.lugar {
+            moldura = moldura.ferramenta(pastas::botao_da_pasta(pasta, cx));
+        }
         if quebra != Quebra::Compacta {
             moldura = ferramentas.into_iter().fold(moldura, Moldura::ferramenta);
         }
@@ -273,6 +291,13 @@ impl Tela {
             .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
             .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
                 tela.mover_escolhidos(janela, cx);
+            }))
+            .on_action(cx.listener(|tela, _: &NovaPasta, janela, cx| tela.criar_pasta(janela, cx)))
+            .on_action(cx.listener(|tela, _: &AdicionarAPasta, janela, cx| {
+                tela.escolher_pasta(janela, cx);
+            }))
+            .on_action(cx.listener(|tela, _: &EscolherPasta, janela, cx| {
+                tela.escolher_pasta(janela, cx);
             }))
             .when(self.ultimo_relato.is_some(), |tela| {
                 tela.on_action(cx.listener(|tela, _: &VerDeFora, janela, cx| {
@@ -304,6 +329,7 @@ impl Render for Tela {
             .size_full()
             .child(self.com_atalhos(conteudo, cx))
             .child(self.menu.clone())
+            .child(self.menu_da_pasta.clone())
             .children(self.pergunta.clone())
     }
 }

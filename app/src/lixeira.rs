@@ -2,6 +2,8 @@ use std::collections::HashSet;
 
 use rookery::store::{Biblioteca, Erro, ItemId, Leitor, Limpeza, PRAZO_DA_LIXEIRA};
 
+use crate::lugar::Lugar;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Uso {
     pub itens: usize,
@@ -20,6 +22,23 @@ pub fn mover_se_ninguem_usa(biblioteca: &mut Biblioteca, itens: &[ItemId]) -> Re
     }
     biblioteca.mandar_para_lixeira(itens)?;
     Ok(Ida::Feita)
+}
+
+pub fn trazer_os_que_sobraram(biblioteca: &mut Biblioteca, itens: &[ItemId]) -> Result<(), Erro> {
+    let na_lixeira: HashSet<ItemId> = biblioteca
+        .leitor()?
+        .identificadores(&Lugar::Lixeira.consulta())?
+        .into_iter()
+        .collect();
+    let sobraram: Vec<ItemId> = itens
+        .iter()
+        .copied()
+        .filter(|item| na_lixeira.contains(item))
+        .collect();
+    if sobraram.is_empty() {
+        return Ok(());
+    }
+    biblioteca.trazer_da_lixeira(&sobraram)
 }
 
 pub fn apagar_vencidos(biblioteca: &mut Biblioteca) -> Result<Limpeza, Erro> {
