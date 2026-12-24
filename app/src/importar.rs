@@ -61,6 +61,14 @@ impl Importacao {
         })
     }
 
+    pub const fn destino(&self) -> Option<PastaId> {
+        self.destino
+    }
+
+    pub const fn trouxe_pastas(&self) -> bool {
+        !self.pastas.is_empty()
+    }
+
     pub const fn total(&self) -> usize {
         self.total
     }

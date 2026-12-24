@@ -44,6 +44,7 @@ impl Tela {
         .detach();
         dialogo.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
         self.pergunta = Some(dialogo);
+        self.pasta_da_pergunta = None;
         cx.notify();
     }
 
