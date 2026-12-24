@@ -6,11 +6,12 @@ use gpui::{
     Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Point,
     TestAppContext, point, px,
 };
-use rookery::store::{ItemId, PastaId};
+use rookery::store::{Consulta, ItemId, PastaId};
 
 const PRIMEIRA_FOTO: Point<Pixels> = point(px(260.0), px(110.0));
 const PRIMEIRA_PASTA: Point<Pixels> = point(px(60.0), px(300.0));
 const SEGUNDA_PASTA: Point<Pixels> = point(px(60.0), px(330.0));
+const MEIO_DO_PAINEL: Point<Pixels> = point(px(600.0), px(400.0));
 
 struct Estante {
     acervo: Acervo,
@@ -40,6 +41,20 @@ impl Estante {
             .leitor()
             .and_then(|leitor| leitor.ficha(item))
             .expect("o item existe")
+            .pastas
+    }
+
+    fn pastas_do(&self, nome: &str) -> Vec<PastaId> {
+        let biblioteca = self.acervo.biblioteca();
+        let leitor = biblioteca.leitor().expect("a biblioteca responde");
+        let itens = leitor
+            .identificadores(&Consulta::default())
+            .expect("a biblioteca responde");
+        itens
+            .into_iter()
+            .map(|item| leitor.ficha(item).expect("o item existe"))
+            .find(|ficha| ficha.nome == nome)
+            .expect("há um item com esse nome")
             .pastas
     }
 
@@ -411,6 +426,90 @@ fn apagar_a_pasta_com_os_itens_manda_para_a_lixeira(cx: &mut TestAppContext) {
     prova.acionar("Desfazer");
     prova.esperar_itens(&["gralha", "pega"]);
     assert_eq!(estante.na_lixeira(), 0);
+}
+
+#[gpui::test]
+fn o_arquivo_solto_ao_apagar_a_pasta_aberta_nao_sai_com_ela(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["gralha", "pega"]);
+    estante.pasta("Aves", None, &estante.itens[..1]);
+    let corvo = estante.acervo.foto("corvo");
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["gralha", "pega"]);
+    prova.acionar("Aves");
+    prova.esperar_itens(&["gralha"]);
+    prova.acionar("Ações da pasta");
+    prova.escolher_no_menu("Apagar a pasta");
+    prova.esperar_texto("AlertDialog", "Apagar a pasta Aves?");
+    prova.soltar(MEIO_DO_PAINEL, &[corvo]);
+    prova.esperar_texto("Status", "1 arquivo guardado na Entrada.");
+    prova.ir_ate("O que fazer com os itens");
+    prova.teclar("right");
+    prova.acionar_no_dialogo("Apagar a pasta");
+    prova.esperar_texto("Status", "Pasta Aves apagada, 1 item na lixeira.");
+    prova.esperar_itens(&["corvo", "pega"]);
+}
+
+#[gpui::test]
+fn o_arquivo_solto_ao_apagar_a_mae_da_pasta_aberta_nao_sai_com_ela(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["gralha"]);
+    let mae = estante.pasta("Referências", None, &[]);
+    estante.pasta("Aves", Some(mae), &estante.itens);
+    let corvo = estante.acervo.foto("corvo");
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["gralha"]);
+    prova.acionar("Aves");
+    prova.clicar(MouseButton::Right, PRIMEIRA_PASTA);
+    prova.escolher_no_menu("Apagar a pasta");
+    prova.esperar_texto("AlertDialog", "Apagar a pasta Referências?");
+    prova.soltar(MEIO_DO_PAINEL, &[corvo]);
+    prova.esperar_texto("Status", "1 arquivo guardado na Entrada.");
+    assert!(estante.pastas_do("corvo.png").is_empty());
+}
+
+#[gpui::test]
+fn o_arquivo_solto_ao_apagar_outra_pasta_entra_na_aberta(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["gralha"]);
+    estante.pasta("Aves", None, &[]);
+    let voo = estante.pasta("Voo", None, &estante.itens);
+    let corvo = estante.acervo.foto("corvo");
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["gralha"]);
+    prova.acionar("Voo");
+    prova.clicar(MouseButton::Right, PRIMEIRA_PASTA);
+    prova.escolher_no_menu("Apagar a pasta");
+    prova.esperar_texto("AlertDialog", "Apagar a pasta Aves?");
+    prova.soltar(MEIO_DO_PAINEL, &[corvo]);
+    prova.esperar_texto("Status", "1 arquivo guardado.");
+    assert_eq!(estante.pastas_do("corvo.png"), [voo]);
+}
+
+#[gpui::test]
+fn desistir_de_apagar_volta_a_guardar_na_pasta_aberta(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["gralha"]);
+    let aves = estante.pasta("Aves", None, &estante.itens);
+    let corvo = estante.acervo.foto("corvo");
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["gralha"]);
+    prova.acionar("Aves");
+    prova.acionar("Ações da pasta");
+    prova.escolher_no_menu("Apagar a pasta");
+    prova.esperar_texto("AlertDialog", "Apagar a pasta Aves?");
+    prova.acionar("Cancelar");
+    prova.soltar(MEIO_DO_PAINEL, &[corvo]);
+    prova.esperar_itens(&["corvo", "gralha"]);
+    assert_eq!(estante.pastas_do("corvo.png"), [aves]);
+}
+
+#[gpui::test]
+fn o_aviso_diz_a_pasta_quando_ela_nao_e_a_aberta(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["gralha"]);
+    let aves = estante.pasta("Aves", None, &[]);
+    let corvo = estante.acervo.foto("corvo");
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["gralha"]);
+    prova.soltar(PRIMEIRA_PASTA, &[corvo]);
+    prova.esperar_texto("Status", "1 arquivo guardado em Aves.");
+    assert_eq!(estante.pastas_do("corvo.png"), [aves]);
 }
 
 #[gpui::test]

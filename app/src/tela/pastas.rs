@@ -15,6 +15,7 @@ use rookery::ui::{
 use super::levados::Levados;
 use super::menu::ligado;
 use super::{Situacao, Tela};
+use crate::importar::Importacao;
 use crate::lugar::Lugar;
 use crate::pastas::{
     Apagada, Arrumacao, Arvore, Conteudo, Destino, adicionar, apagar, criar_com, mover, o_que_tem,
@@ -571,6 +572,9 @@ impl Tela {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.perguntando(cx) {
+            return;
+        }
         let titulo = format!("Apagar a pasta {}?", self.nome_da_pasta(pasta));
         let escolha = cx.new(|_| EscolhaDoDestino {
             destino: Destino::default(),
@@ -592,6 +596,36 @@ impl Tela {
             janela,
             cx,
         );
+        self.pasta_da_pergunta = Some(pasta);
+    }
+
+    fn pode_sair(&self, pasta: PastaId, cx: &App) -> bool {
+        let Some((arvore, na_pergunta)) = self.arvore().zip(self.pasta_da_pergunta) else {
+            return false;
+        };
+        let saindo = arvore.com_as_de_dentro(na_pergunta);
+        self.perguntando(cx) && saindo.iter().any(|galho| galho.id == pasta)
+    }
+
+    pub(super) fn destino_que_fica(&self, cx: &App) -> Option<PastaId> {
+        self.lugar
+            .destino()
+            .filter(|pasta| !self.pode_sair(*pasta, cx))
+    }
+
+    pub(super) fn dizer_onde_ficou(&self, importacao: &Importacao) -> Option<String> {
+        let destino = importacao.destino();
+        if destino == self.lugar.destino() || importacao.guardados() == 0 {
+            return None;
+        }
+        match destino {
+            Some(pasta) => {
+                let galho = self.arvore()?.achar(pasta)?;
+                Some(format!("em {}", galho.nome))
+            }
+            None if importacao.trouxe_pastas() => Some("na biblioteca".to_owned()),
+            None => Some("na Entrada".to_owned()),
+        }
     }
 
     fn apagar_a_pasta(
