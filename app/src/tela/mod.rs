@@ -7,15 +7,17 @@ mod gravacao;
 mod inspetor;
 mod leitura;
 mod lixeira;
+mod pergunta;
 mod primeira_vez;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Task, Window, div,
+    ParentElement, Render, Styled, Task, Window, div, prelude::FluentBuilder,
 };
 use rookery::store::{Erro, Ordem};
 use rookery::ui::{
@@ -24,8 +26,9 @@ use rookery::ui::{
 };
 
 use self::chegada::{Arraste, Chegada, Ritmo};
+use self::de_fora::Relato;
 use crate::endereco::Endereco;
-use crate::janela::{Importar, MoverParaLixeira, modo_do_sistema};
+use crate::janela::{Importar, MoverParaLixeira, VerDeFora, modo_do_sistema};
 use crate::lista::Nenhuma;
 use crate::lugar::Lugar;
 use crate::nomes::Nomes;
@@ -69,8 +72,8 @@ pub struct Tela {
     gravacao: Task<()>,
     saindo: HashSet<Ordem>,
     pergunta: Option<Entity<Dialogo>>,
-    de_fora: Option<Entity<Dialogo>>,
-    lista_a_mostrar: Task<()>,
+    ultimo_relato: Option<Rc<Relato>>,
+    relatos_na_fila: VecDeque<Rc<Relato>>,
     menu: Entity<Menu>,
     leitura: Task<()>,
     contagem: Task<()>,
@@ -133,8 +136,8 @@ impl Tela {
             gravacao: Task::ready(()),
             saindo: HashSet::new(),
             pergunta: None,
-            de_fora: None,
-            lista_a_mostrar: Task::ready(()),
+            ultimo_relato: None,
+            relatos_na_fila: VecDeque::new(),
             menu: cx.new(|cx| Menu::novo("Ações do item", [], cx)),
             leitura: Task::ready(()),
             contagem: Task::ready(()),
@@ -259,6 +262,27 @@ impl Tela {
         }
     }
 
+    fn com_atalhos(&self, conteudo: AnyElement, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .track_focus(&self.foco)
+            .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
+                tela.escolher_arquivos(janela, cx);
+            }))
+            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
+            .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
+                tela.mover_escolhidos(janela, cx);
+            }))
+            .when(self.ultimo_relato.is_some(), |tela| {
+                tela.on_action(cx.listener(|tela, _: &VerDeFora, janela, cx| {
+                    tela.ver_o_ultimo_relato(janela, cx);
+                }))
+            })
+            .child(conteudo)
+            .child(self.avisos.clone())
+    }
+
     fn barra_escondida(&self, quebra: Quebra) -> bool {
         match quebra {
             Quebra::Larga | Quebra::Media => self.barra == Coluna::Recolhida,
@@ -278,18 +302,8 @@ impl Render for Tela {
         Self::perceber_arquivos(div(), cx)
             .relative()
             .size_full()
-            .track_focus(&self.foco)
-            .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
-                tela.escolher_arquivos(janela, cx);
-            }))
-            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
-            .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
-                tela.mover_escolhidos(janela, cx);
-            }))
-            .child(conteudo)
+            .child(self.com_atalhos(conteudo, cx))
             .child(self.menu.clone())
             .children(self.pergunta.clone())
-            .children(self.de_fora.clone())
-            .child(self.avisos.clone())
     }
 }

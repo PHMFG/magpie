@@ -7,7 +7,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use apoio::{Acervo, Prova};
-use gpui::{ExternalPaths, FileDropEvent, Pixels, PlatformInput, Point, TestAppContext, point, px};
+use gpui::{
+    ClipboardItem, ExternalPaths, FileDropEvent, Pixels, PlatformInput, Point, TestAppContext,
+    point, px,
+};
 use rookery::store::{Consulta, Regra};
 
 const MEIO_DO_PAINEL: Point<Pixels> = point(px(600.0), px(400.0));
@@ -49,6 +52,24 @@ fn soltar_durante_a_importacao(prova: &mut Prova, arquivos: &[PathBuf]) {
             janela.dispatch_event(PlatformInput::FileDrop(evento), cx);
         });
     }
+}
+
+fn ver_pelo_menu_arquivo(prova: &mut Prova) {
+    prova.cx.update(|janela, cx| {
+        let ver = cx
+            .build_action("magpie::VerDeFora", None)
+            .expect("a ação existe");
+        janela.dispatch_action(ver, cx);
+    });
+    prova.cx.run_until_parked();
+}
+
+fn copiado(prova: &Prova) -> String {
+    prova
+        .cx
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .expect("há um texto copiado")
 }
 
 fn quantos(acervo: &Acervo, consulta: &Consulta) -> usize {
@@ -261,9 +282,13 @@ fn depois_de_cancelar_da_para_ver_o_que_nao_teve_vez(cx: &mut TestAppContext) {
     prova.teclar_sem_andar("enter");
     prova.esperar_texto("Status", "Cancelado. 16 arquivos guardados, 8 de fora.");
     assert!(prova.nomes("Dialog").is_empty());
-    prova.acionar("Ver quais");
-    prova.esperar_texto("Dialog", LISTA);
-    esperar_na_lista(&mut prova, &["16.txt", "17.txt"]);
+    prova.cx.executor().advance_clock(MAIS_QUE_UM_AVISO);
+    prova.esperar("o aviso sair", |prova| prova.nomes("Status").is_empty());
+    ver_pelo_menu_arquivo(&mut prova);
+    esperar_na_lista(
+        &mut prova,
+        &["16.txt", "Não entrou: a importação foi cancelada."],
+    );
 }
 
 #[gpui::test]
@@ -278,12 +303,117 @@ fn copiar_a_lista_leva_o_caminho_e_o_motivo_de_cada_um(cx: &mut TestAppContext) 
     prova.acionar_no_dialogo("Copiar a lista");
     prova.esperar_texto("Status", "Lista copiada.");
     assert!(prova.nomes("Dialog").is_empty());
-    let copiada = prova.cx.read_from_clipboard().and_then(|item| item.text());
     let esperada: Vec<String> = arquivos
         .iter()
         .map(|arquivo| format!("{}\tNão está mais nesse lugar.", arquivo.display()))
         .collect();
-    assert_eq!(copiada, Some(esperada.join("\n")));
+    assert_eq!(copiado(&prova), esperada.join("\n"));
+}
+
+#[gpui::test]
+fn enter_quando_a_lista_abre_nao_troca_o_que_a_pessoa_copiou(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["pega"]);
+    let arquivos = textos(&acervo, 3);
+    apagar(&arquivos);
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    prova
+        .cx
+        .write_to_clipboard(ClipboardItem::new_string("um recado".to_owned()));
+    prova.soltar(MEIO_DO_PAINEL, &arquivos);
+    prova.esperar_texto("Dialog", LISTA);
+    prova.teclar("enter");
+    prova.teclar("space");
+    assert_eq!(prova.nomes("Dialog"), [LISTA]);
+    assert_eq!(copiado(&prova), "um recado");
+}
+
+#[gpui::test]
+fn a_lista_fechada_sem_querer_volta_pelo_menu_arquivo(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["pega"]);
+    let arquivos = textos(&acervo, 3);
+    apagar(&arquivos);
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    ver_pelo_menu_arquivo(&mut prova);
+    assert!(prova.nomes("Dialog").is_empty());
+    prova.soltar(MEIO_DO_PAINEL, &arquivos);
+    prova.esperar_texto("Dialog", LISTA);
+    prova.teclar("escape");
+    prova.esperar_texto("Status", "A lista continua no menu Arquivo.");
+    prova.acionar("Ver quais");
+    prova.esperar_texto("Dialog", LISTA);
+    prova.teclar("escape");
+    prova.cx.executor().advance_clock(MAIS_QUE_UM_AVISO);
+    prova.esperar("o aviso sair", |prova| prova.nomes("Status").is_empty());
+    ver_pelo_menu_arquivo(&mut prova);
+    esperar_na_lista(&mut prova, &["0.txt", "1.txt", "2.txt"]);
+}
+
+#[gpui::test]
+fn a_lista_rola_pelo_teclado(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["pega"]);
+    let arquivos = textos(&acervo, 40);
+    apagar(&arquivos);
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    prova.soltar(MEIO_DO_PAINEL, &arquivos);
+    esperar_na_lista(&mut prova, &["0.txt", "5.txt"]);
+    prova.teclar("end");
+    esperar_na_lista(&mut prova, &["34.txt", "39.txt"]);
+    prova.teclar("up");
+    esperar_na_lista(&mut prova, &["33.txt"]);
+    prova.teclar("home");
+    esperar_na_lista(&mut prova, &["0.txt"]);
+}
+
+#[gpui::test]
+fn o_motivo_da_parada_fica_na_lista_e_no_que_foi_copiado(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["pega"]);
+    let arquivos = textos(&acervo, 24);
+    let pretas = acervo
+        .biblioteca()
+        .criar_pasta("Pretas", None)
+        .expect("a pasta é criada");
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    prova.acionar("Pretas");
+    prova.esperar_texto("Button", "Escolher arquivos");
+    prova.acionar("Importar");
+    prova.cx.simulate_path_prompt_response(|_| Some(arquivos));
+    prova.andar_ate("Status", "Guardando 8 de 24");
+    acervo
+        .biblioteca()
+        .apagar_pasta(pretas)
+        .expect("a pasta existe");
+    prova.esperar_texto("Dialog", LISTA);
+    let motivo = "Não entrou: a pasta não existe na biblioteca.";
+    esperar_na_lista(&mut prova, &["16.txt", motivo]);
+    let frase = prova.descricoes("Dialog").remove(0);
+    assert!(frase.contains("ficaram de fora: a pasta não existe na biblioteca; atualize"));
+    prova.cx.executor().advance_clock(MAIS_QUE_UM_AVISO);
+    prova.acionar_no_dialogo("Copiar a lista");
+    let copiado = copiado(&prova);
+    assert_eq!(copiado.lines().count(), 8);
+    assert!(copiado.lines().all(|linha| linha.ends_with(motivo)));
+}
+
+#[gpui::test]
+fn se_a_biblioteca_nao_abre_a_lista_traz_o_que_foi_solto(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["pega"]);
+    let arquivos = textos(&acervo, 2);
+    let biblioteca = acervo.biblioteca().pasta().to_owned();
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    std::fs::rename(&biblioteca, acervo.pasta().join("outro lugar")).expect("a pasta muda");
+    prova.soltar(MEIO_DO_PAINEL, &arquivos);
+    esperar_na_lista(&mut prova, &["0.txt", "1.txt"]);
+    prova.esperar("o motivo", |prova| {
+        prova
+            .textos()
+            .iter()
+            .any(|texto| texto.starts_with("Não entrou: não há biblioteca em "))
+    });
 }
 
 #[gpui::test]

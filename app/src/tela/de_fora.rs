@@ -2,114 +2,218 @@ use std::io::ErrorKind;
 use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui::{
-    App, AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Task, UniformListScrollHandle,
-    Window, div, px, uniform_list,
+    App, AppContext, ClipboardItem, Context, FocusHandle, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, Role, StatefulInteractiveElement, Styled,
+    UniformListScrollHandle, Window, div, point, prelude::FluentBuilder, px, uniform_list,
 };
-use rookery::cli::contar;
+use rookery::cli::{contar, escrever_numero};
 use rookery::store::Erro;
-use rookery::tokens::{altura, espaco, texto};
-use rookery::ui::{Aviso, BarraDeRolagem, ComTema, Dialogo, Resposta, Texto};
+use rookery::tokens::{altura, espaco, raio, texto, traco};
+use rookery::ui::{Aviso, BarraDeRolagem, ComTema, Dialogo, Resposta, Texto, tinta};
 
 use super::Tela;
-use crate::importar::{DeFora, Motivo};
+use crate::importar::{DeFora, Importacao, Motivo};
 
 const PERGUNTA: &str = "Copiar a lista do que ficou de fora?";
 const COPIAR: &str = "Copiar a lista";
+const VER: &str = "Ver quais";
 const ALTURA_DA_LINHA: f32 = altura::CONTROLE_GRANDE + espaco::E8;
 const LINHAS_A_VISTA: u8 = 6;
-const ESPERA_PELA_VEZ: Duration = Duration::from_millis(200);
 
-pub struct ListaDeFora {
-    de_fora: Rc<[DeFora]>,
+pub enum Fim {
+    Completo,
+    Cancelado,
+    Impedido(Erro),
+}
+
+pub struct Relato {
+    de_fora: Vec<DeFora>,
+    fim: Fim,
+}
+
+impl Relato {
+    pub const fn novo(de_fora: Vec<DeFora>, fim: Fim) -> Self {
+        Self { de_fora, fim }
+    }
+
+    fn frase(&self) -> String {
+        let quantos = contar(self.de_fora.len(), "ficou de fora", "ficaram de fora");
+        let motivo = match &self.fim {
+            Fim::Impedido(erro) => format!(": {erro}"),
+            Fim::Completo | Fim::Cancelado => String::new(),
+        };
+        format!("{quantos}{motivo}. O Magpie não mexeu nos originais.")
+    }
+
+    fn escrito(&self) -> String {
+        let linhas: Vec<String> = self
+            .de_fora
+            .iter()
+            .map(|de_fora| {
+                let motivo = dizer_motivo(de_fora, &self.fim);
+                format!("{}\t{motivo}", de_fora.caminho.display())
+            })
+            .collect();
+        linhas.join("\n")
+    }
+}
+
+struct ListaDeFora {
+    relato: Rc<Relato>,
+    foco: FocusHandle,
     rolagem: UniformListScrollHandle,
 }
 
 impl ListaDeFora {
     fn linhas(&self, faixa: Range<usize>, cx: &App) -> Vec<impl IntoElement + use<>> {
-        self.de_fora[faixa.clone()]
+        self.relato.de_fora[faixa.clone()]
             .iter()
             .zip(faixa)
-            .map(|(de_fora, indice)| linha(indice, de_fora, cx))
+            .map(|(de_fora, indice)| linha(indice, de_fora, &self.relato.fim, cx))
             .collect()
+    }
+
+    fn teclar(&mut self, evento: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let alca = self.rolagem.0.borrow().base_handle.clone();
+        let (atual, fim) = (alca.offset().y, -alca.max_offset().y);
+        let linha = px(ALTURA_DA_LINHA);
+        let pagina = linha * f32::from(LINHAS_A_VISTA);
+        let nova = match evento.keystroke.key.as_str() {
+            "down" => atual - linha,
+            "up" => atual + linha,
+            "pagedown" => atual - pagina,
+            "pageup" => atual + pagina,
+            "home" => px(0.0),
+            "end" => fim,
+            _ => return,
+        };
+        alca.set_offset(point(px(0.0), nova.clamp(fim, px(0.0))));
+        cx.stop_propagation();
+        cx.notify();
     }
 }
 
 impl Render for ListaDeFora {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let quantos = self.de_fora.len();
+    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let quantos = self.relato.de_fora.len();
         let a_vista = quantos.min(LINHAS_A_VISTA.into());
         let a_vista = u8::try_from(a_vista).unwrap_or(LINHAS_A_VISTA);
         let alca = self.rolagem.0.borrow().base_handle.clone();
+        let anel = tinta(cx.tema().borda.forte);
         let linhas = uniform_list(
             "linhas",
             quantos,
             cx.processor(|lista, faixa, _, cx| lista.linhas(faixa, cx)),
         );
+        let com_anel = self.foco.is_focused(janela) && janela.last_input_was_keyboard();
         div()
             .id("de-fora")
             .role(Role::List)
             .aria_label("O que ficou de fora")
+            .track_focus(&self.foco)
+            .on_key_down(cx.listener(Self::teclar))
             .relative()
             .h(px(f32::from(a_vista) * ALTURA_DA_LINHA))
             .child(linhas.track_scroll(&self.rolagem).size_full())
             .child(BarraDeRolagem::da_alca("rolagem", &alca))
+            .when(com_anel, |lista| {
+                lista.child(
+                    div()
+                        .absolute()
+                        .inset(px(-espaco::E8))
+                        .rounded(px(raio::CONTROLE))
+                        .border(px(traco::MARCA))
+                        .border_color(anel),
+                )
+            })
     }
 }
 
 impl Tela {
-    pub(super) fn mostrar_de_fora(
+    pub(super) fn encerrar(
         &mut self,
-        de_fora: Rc<[DeFora]>,
+        importacao: Importacao,
+        fim: Fim,
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let anterior = std::mem::replace(&mut self.lista_a_mostrar, Task::ready(()));
-        self.lista_a_mostrar = cx.spawn_in(janela, async move |tela, cx| {
-            anterior.await;
-            while tela.read_with(cx, Self::perguntando).unwrap_or(false) {
-                cx.background_executor().timer(ESPERA_PELA_VEZ).await;
-            }
-            let _a_janela_fechou = tela.update_in(cx, |tela, janela, cx| {
-                tela.abrir_lista(de_fora, janela, cx);
-            });
-        });
+        let aviso = resumo(&importacao, &fim);
+        let so_cancelou = matches!(fim, Fim::Cancelado) && importacao.falhas().is_empty();
+        let de_fora = importacao.de_fora();
+        if de_fora.is_empty() {
+            self.avisar(aviso, janela, cx);
+            return;
+        }
+        let relato = Rc::new(Relato::novo(de_fora, fim));
+        if so_cancelou {
+            self.ultimo_relato = Some(relato);
+            self.oferecer_a_lista(aviso, janela, cx);
+        } else {
+            self.avisar(aviso, janela, cx);
+            self.mostrar_relato(relato, janela, cx);
+        }
     }
 
-    fn perguntando(&self, cx: &App) -> bool {
-        let aberto = |dialogo: &Entity<Dialogo>| dialogo.read(cx).aberto();
-        self.pergunta.as_ref().is_some_and(aberto) || self.de_fora.as_ref().is_some_and(aberto)
+    pub(super) fn mostrar_relato(
+        &mut self,
+        relato: Rc<Relato>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ultimo_relato = Some(Rc::clone(&relato));
+        self.relatos_na_fila.push_back(relato);
+        self.mostrar_a_lista_da_vez(janela, cx);
     }
 
-    fn abrir_lista(&mut self, de_fora: Rc<[DeFora]>, janela: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ver_o_ultimo_relato(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        if let Some(relato) = self.ultimo_relato.clone() {
+            self.mostrar_relato(relato, janela, cx);
+        }
+    }
+
+    pub(super) fn mostrar_a_lista_da_vez(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.perguntando(cx) {
+            return;
+        }
+        let Some(relato) = self.relatos_na_fila.pop_front() else {
+            return;
+        };
+        let foco = cx.focus_handle().tab_stop(true);
         let lista = cx.new(|_| ListaDeFora {
-            de_fora: Rc::clone(&de_fora),
+            relato: Rc::clone(&relato),
+            foco: foco.clone(),
             rolagem: UniformListScrollHandle::new(),
         });
-        let frase = format!(
-            "{}. O Magpie não mexeu nos originais.",
-            contar(de_fora.len(), "ficou de fora", "ficaram de fora")
+        let frase = relato.frase();
+        self.abrir_dialogo(
+            |cx| Dialogo::novo(PERGUNTA, frase, COPIAR, cx).conteudo(lista, Some(foco)),
+            move |tela, resposta, janela, cx| match resposta {
+                Resposta::Confirmou => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(relato.escrito()));
+                    tela.avisar(Aviso::novo("Lista copiada."), janela, cx);
+                }
+                Resposta::Cancelou => {
+                    let aviso = Aviso::novo("A lista continua no menu Arquivo.");
+                    tela.oferecer_a_lista(aviso, janela, cx);
+                }
+            },
+            janela,
+            cx,
         );
-        let dialogo = cx.new(|cx| Dialogo::novo(PERGUNTA, frase, COPIAR, cx).conteudo(lista, None));
-        cx.subscribe_in(&dialogo, janela, move |tela, _, resposta, janela, cx| {
-            if *resposta == Resposta::Confirmou {
-                cx.write_to_clipboard(ClipboardItem::new_string(escrever(&de_fora)));
-                tela.avisar(Aviso::novo("Lista copiada."), janela, cx);
-            }
-            tela.de_fora = None;
-            cx.notify();
-        })
-        .detach();
-        dialogo.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
-        self.de_fora = Some(dialogo);
-        cx.notify();
+    }
+
+    fn oferecer_a_lista(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+        let tela = cx.weak_entity();
+        let aviso = aviso.oferecer(VER, move |janela, cx| {
+            let _a_tela_fechou = tela.update(cx, |tela, cx| tela.ver_o_ultimo_relato(janela, cx));
+        });
+        self.avisar(aviso, janela, cx);
     }
 }
 
-fn linha(indice: usize, de_fora: &DeFora, cx: &App) -> impl IntoElement + use<> {
+fn linha(indice: usize, de_fora: &DeFora, fim: &Fim, cx: &App) -> impl IntoElement + use<> {
     let cores = &cx.tema().texto;
     let pasta = de_fora.caminho.parent().map(nome_do).unwrap_or_default();
     let nome = nome_do(&de_fora.caminho);
@@ -138,14 +242,39 @@ fn linha(indice: usize, de_fora: &DeFora, cx: &App) -> impl IntoElement + use<> 
                 ),
         )
         .child(
-            Texto::novo(dizer_motivo(de_fora), texto::ROTULO_PEQUENO)
+            Texto::novo(dizer_motivo(de_fora, fim), texto::ROTULO_PEQUENO)
                 .id("motivo")
                 .cor(cores.medio)
                 .cortado(),
         )
 }
 
-pub fn nome_do(caminho: &Path) -> String {
+fn resumo(importacao: &Importacao, fim: &Fim) -> Aviso {
+    let guardados = contar(
+        importacao.guardados(),
+        "arquivo guardado",
+        "arquivos guardados",
+    );
+    let de_fora = escrever_numero(importacao.quantos_de_fora());
+    match (fim, importacao.falhas()) {
+        (Fim::Impedido(erro), _) => Aviso::erro(format!(
+            "{guardados} antes de parar, {de_fora} de fora: {erro}"
+        )),
+        (Fim::Cancelado, _) => Aviso::novo(format!("Cancelado. {guardados}, {de_fora} de fora.")),
+        (Fim::Completo, []) if importacao.total() == 0 => {
+            Aviso::novo("Não havia arquivos para guardar.")
+        }
+        (Fim::Completo, []) => Aviso::novo(format!("{guardados}.")),
+        (Fim::Completo, [falha]) => Aviso::erro(format!(
+            "{guardados}. {} ficou de fora: {}",
+            nome_do(&falha.caminho),
+            dizer_motivo(falha, fim)
+        )),
+        (Fim::Completo, _) => Aviso::erro(format!("{guardados}, {de_fora} de fora.")),
+    }
+}
+
+fn nome_do(caminho: &Path) -> String {
     caminho
         .file_name()
         .unwrap_or(caminho.as_os_str())
@@ -153,25 +282,19 @@ pub fn nome_do(caminho: &Path) -> String {
         .into_owned()
 }
 
-pub fn dizer_motivo(de_fora: &DeFora) -> String {
-    match &de_fora.motivo {
-        Motivo::SemVez => "A importação parou antes dele.".to_owned(),
-        Motivo::PastaFechada => "Não deu para abrir a pasta. Nada dela entrou.".to_owned(),
-        Motivo::Falhou(Erro::Arquivo { caminho, causa }) if *caminho == de_fora.caminho => {
+fn dizer_motivo(de_fora: &DeFora, fim: &Fim) -> String {
+    match (&de_fora.motivo, fim) {
+        (Motivo::SemVez, Fim::Impedido(erro)) => format!("Não entrou: {}.", erro.o_que_houve()),
+        (Motivo::SemVez, Fim::Cancelado) => "Não entrou: a importação foi cancelada.".to_owned(),
+        (Motivo::SemVez, Fim::Completo) => "Não entrou: a importação parou antes.".to_owned(),
+        (Motivo::PastaFechada, _) => "Não deu para abrir a pasta. Nada dela entrou.".to_owned(),
+        (Motivo::Falhou(Erro::Arquivo { caminho, causa }), _) if *caminho == de_fora.caminho => {
             match causa.kind() {
                 ErrorKind::NotFound => "Não está mais nesse lugar.".to_owned(),
                 ErrorKind::PermissionDenied => "Sem permissão para ler.".to_owned(),
                 _ => format!("Não deu para ler: {causa}."),
             }
         }
-        Motivo::Falhou(erro) => format!("Não deu para guardar: {}.", erro.o_que_houve()),
+        (Motivo::Falhou(erro), _) => format!("Não deu para guardar: {}.", erro.o_que_houve()),
     }
-}
-
-fn escrever(de_fora: &[DeFora]) -> String {
-    let linhas: Vec<String> = de_fora
-        .iter()
-        .map(|de_fora| format!("{}\t{}", de_fora.caminho.display(), dizer_motivo(de_fora)))
-        .collect();
-    linhas.join("\n")
 }

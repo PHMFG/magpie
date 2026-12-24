@@ -1,12 +1,11 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use gpui::{AppContext, Context, IntoElement, Pixels, Point, Window};
+use gpui::{Context, IntoElement, Pixels, Point, Window};
 use rookery::cli::contar;
 use rookery::store::{Biblioteca, Erro, ItemId, Ordem};
 use rookery::ui::{
-    Aviso, Botao, BotaoDeIcone, Destaque, Dialogo, Entrada, Icone, ItemDeMenu, Natureza, Resposta,
-    Vazio,
+    Aviso, Botao, BotaoDeIcone, Destaque, Dialogo, Entrada, Icone, ItemDeMenu, Natureza, Vazio,
 };
 
 use super::{Situacao, Tela};
@@ -80,16 +79,12 @@ impl Tela {
     ) {
         let pergunta = format!("Mover {} para a lixeira?", levados.contados());
         let frase = dizer_uso(levados.itens.len(), uso);
-        let dialogo = cx.new(|cx| Dialogo::novo(pergunta, frase, MOVER, cx));
-        cx.subscribe_in(&dialogo, janela, move |tela, _, resposta, janela, cx| {
-            if *resposta == Resposta::Confirmou {
-                tela.mover_mesmo_em_uso(levados.clone(), janela, cx);
-            }
-        })
-        .detach();
-        dialogo.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
-        self.pergunta = Some(dialogo);
-        cx.notify();
+        self.perguntar(
+            |cx| Dialogo::novo(pergunta, frase, MOVER, cx),
+            move |tela, janela, cx| tela.mover_mesmo_em_uso(levados.clone(), janela, cx),
+            janela,
+            cx,
+        );
     }
 
     fn mover_mesmo_em_uso(

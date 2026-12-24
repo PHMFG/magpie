@@ -8,11 +8,11 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, PathPromptOptions, PlatformInput, Styled, Task,
     WeakEntity, Window, div,
 };
-use rookery::cli::{contar, escrever_numero};
-use rookery::store::{Biblioteca, Erro, PastaId};
+use rookery::cli::escrever_numero;
+use rookery::store::{Biblioteca, PastaId};
 use rookery::ui::{AreaDeSoltar, Aviso, Botao, BotaoDeIcone, Destaque, Icone, Vazio};
 
-use super::de_fora::{dizer_motivo, nome_do};
+use super::de_fora::{Fim, Relato};
 use super::{Situacao, Tela};
 use crate::colagem::ImagemColada;
 use crate::endereco::autor;
@@ -37,12 +37,6 @@ pub enum Arraste {
 pub enum Chegada {
     Arquivos(Vec<PathBuf>),
     Imagem(ImagemColada),
-}
-
-enum Fim {
-    Completo,
-    Cancelado,
-    Impedido(Erro),
 }
 
 impl Tela {
@@ -131,7 +125,8 @@ impl Tela {
                 Err((erro, origens)) => tela.update_in(cx, |tela, janela, cx| {
                     tela.avisar(Aviso::erro(erro.to_string()), janela, cx);
                     let de_fora = origens.into_iter().map(DeFora::sem_vez).collect();
-                    tela.mostrar_de_fora(de_fora, janela, cx);
+                    let relato = Relato::novo(de_fora, Fim::Impedido(erro));
+                    tela.mostrar_relato(Rc::new(relato), janela, cx);
                 }),
             };
         });
@@ -170,32 +165,6 @@ impl Tela {
     fn descansar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
         self.ritmo = Ritmo::Parado;
         self.reler(janela, cx);
-    }
-
-    fn encerrar(
-        &mut self,
-        importacao: Importacao,
-        fim: &Fim,
-        janela: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let aviso = resumo(&importacao, fim);
-        let so_cancelou = matches!(fim, Fim::Cancelado) && importacao.falhas().is_empty();
-        let de_fora: Rc<[DeFora]> = importacao.de_fora().into();
-        if de_fora.is_empty() {
-            self.avisar(aviso, janela, cx);
-        } else if so_cancelou {
-            let tela = cx.weak_entity();
-            let aviso = aviso.oferecer("Ver quais", move |janela, cx| {
-                let de_fora = Rc::clone(&de_fora);
-                let _a_tela_fechou =
-                    tela.update(cx, |tela, cx| tela.mostrar_de_fora(de_fora, janela, cx));
-            });
-            self.avisar(aviso, janela, cx);
-        } else {
-            self.avisar(aviso, janela, cx);
-            self.mostrar_de_fora(de_fora, janela, cx);
-        }
     }
 
     pub(super) fn ver_o_que_mudou(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
@@ -290,7 +259,7 @@ async fn acompanhar(
         cx.background_executor().timer(ESPERA_PELO_AVISO).await;
     }
     tela.update_in(cx, |tela, janela, cx| {
-        tela.encerrar(importacao, &fim, janela, cx);
+        tela.encerrar(importacao, fim, janela, cx);
     })
 }
 
@@ -322,29 +291,4 @@ pub fn convite(cx: &mut Context<Tela>) -> impl IntoElement + use<> {
 fn fracao(feitos: usize, total: usize) -> f32 {
     let em_mil = feitos.saturating_mul(1000) / total.max(1);
     f32::from(u16::try_from(em_mil).unwrap_or(1000)) / 1000.0
-}
-
-fn resumo(importacao: &Importacao, fim: &Fim) -> Aviso {
-    let guardados = contar(
-        importacao.guardados(),
-        "arquivo guardado",
-        "arquivos guardados",
-    );
-    let de_fora = escrever_numero(importacao.quantos_de_fora());
-    match (fim, importacao.falhas()) {
-        (Fim::Impedido(erro), _) => Aviso::erro(format!(
-            "{guardados} antes de parar, {de_fora} de fora: {erro}"
-        )),
-        (Fim::Cancelado, _) => Aviso::novo(format!("Cancelado. {guardados}, {de_fora} de fora.")),
-        (Fim::Completo, []) if importacao.total() == 0 => {
-            Aviso::novo("Não havia arquivos para guardar.")
-        }
-        (Fim::Completo, []) => Aviso::novo(format!("{guardados}.")),
-        (Fim::Completo, [falha]) => Aviso::erro(format!(
-            "{guardados}. {} ficou de fora: {}",
-            nome_do(&falha.caminho),
-            dizer_motivo(falha)
-        )),
-        (Fim::Completo, _) => Aviso::erro(format!("{guardados}, {de_fora} de fora.")),
-    }
 }
