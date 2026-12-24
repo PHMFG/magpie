@@ -5,7 +5,7 @@ use rookery::ui::{Aviso, Botao, BotaoDeIcone, Destaque, Dialogo, Icone, Vazio};
 use super::Tela;
 use super::levados::Levados;
 use super::menu::ligado;
-use crate::lixeira::{Ida, Uso, mover_se_ninguem_usa};
+use crate::lixeira::{Ida, Uso, mover_se_ninguem_usa, trazer_os_que_sobraram};
 use crate::lugar::Lugar;
 
 pub const MOVER: &str = "Mover para a lixeira";
@@ -79,7 +79,7 @@ impl Tela {
             tela.gravar(
                 janela,
                 cx,
-                move |biblioteca| biblioteca.trazer_da_lixeira(&itens),
+                move |biblioteca| trazer_os_que_sobraram(biblioteca, &itens),
                 |_, (), _, _| {},
             );
         });

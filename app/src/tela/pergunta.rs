@@ -11,6 +11,12 @@ impl Tela {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.perguntando(cx) {
+            return;
+        }
+        for menu in [&self.menu, &self.menu_da_pasta] {
+            menu.update(cx, |menu, cx| menu.fechar(janela, cx));
+        }
         let dialogo = cx.new(criar);
         cx.subscribe_in(&dialogo, janela, move |tela, _, resposta, janela, cx| {
             if *resposta == Resposta::Confirmou {
@@ -23,7 +29,7 @@ impl Tela {
         cx.notify();
     }
 
-    pub(super) fn perguntando(&self, cx: &App) -> bool {
+    fn perguntando(&self, cx: &App) -> bool {
         self.pergunta
             .as_ref()
             .is_some_and(|dialogo| dialogo.read(cx).aberto())

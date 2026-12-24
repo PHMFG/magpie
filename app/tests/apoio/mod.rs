@@ -219,6 +219,11 @@ impl Prova {
     }
 
     pub fn escolher_no_menu(&mut self, nome: &str) {
+        self.ir_no_menu_ate(nome);
+        self.teclar("enter");
+    }
+
+    pub fn ir_no_menu_ate(&mut self, nome: &str) {
         self.esperar_texto("MenuItem", nome);
         self.teclar("home");
         let mut paradas = 0;
@@ -227,7 +232,6 @@ impl Prova {
             assert!(paradas < MAIS_PARADAS, "as setas não chegaram em {nome}");
             self.teclar("down");
         }
-        self.teclar("enter");
     }
 
     pub fn responder_escolha(&mut self, caminhos: Option<Vec<PathBuf>>) {

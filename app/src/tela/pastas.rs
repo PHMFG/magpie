@@ -5,7 +5,7 @@ use gpui::{
     Point, Render, Styled, Window, div, px,
 };
 use rookery::cli::contar;
-use rookery::store::{Ordem, PastaId};
+use rookery::store::{Biblioteca, Erro, ItemId, Ordem, PastaId};
 use rookery::tokens::{Cor, espaco, texto};
 use rookery::ui::{
     Aviso, BotaoDeIcone, Campo, ComTema, Dialogo, Entrada, Icone, ItemDeMenu, Natureza, Segmentado,
@@ -17,7 +17,8 @@ use super::menu::ligado;
 use super::{Situacao, Tela};
 use crate::lugar::Lugar;
 use crate::pastas::{
-    Apagada, Arrumacao, Arvore, Conteudo, Destino, adicionar, apagar, mover, o_que_tem, tirar,
+    Apagada, Arrumacao, Arvore, Conteudo, Destino, adicionar, apagar, criar_com, mover, o_que_tem,
+    tirar,
 };
 
 const NOVA: &str = "Nova pasta";
@@ -41,9 +42,29 @@ enum Modo {
     Mover { de: PastaId },
 }
 
+impl Modo {
+    fn arrumar(
+        self,
+        biblioteca: &mut Biblioteca,
+        itens: &[ItemId],
+        pasta: PastaId,
+    ) -> Result<Arrumacao, Erro> {
+        match self {
+            Self::Adicionar => adicionar(biblioteca, itens, pasta),
+            Self::Mover { de } => mover(biblioteca, itens, de, pasta),
+        }
+    }
+}
+
 struct Alvo {
     pasta: PastaId,
     nome: String,
+}
+
+struct Chegaram {
+    ordens: HashSet<Ordem>,
+    alvo: Alvo,
+    arrumacao: Arrumacao,
 }
 
 struct Partida {
@@ -144,31 +165,47 @@ impl Tela {
         if ordens.is_empty() {
             return;
         }
-        let Alvo { pasta, nome } = alvo;
         self.gravar(
             janela,
             cx,
             move |biblioteca| {
                 let levados = Levados::achar(biblioteca, ordens)?;
-                let arrumacao = match modo {
-                    Modo::Adicionar => adicionar(biblioteca, &levados.itens, pasta)?,
-                    Modo::Mover { de } => mover(biblioteca, &levados.itens, de, pasta)?,
-                };
-                Ok((levados.ordens, arrumacao))
+                let arrumacao = modo.arrumar(biblioteca, &levados.itens, alvo.pasta)?;
+                Ok(Chegaram {
+                    ordens: levados.ordens,
+                    alvo,
+                    arrumacao,
+                })
             },
-            move |tela, (ordens, arrumacao), janela, cx| {
-                if arrumacao.mudados() == 0 {
-                    let aviso = Aviso::novo(dizer_que_ja_estava(ordens.len(), &nome));
-                    return tela.avisar(aviso, janela, cx);
-                }
-                if let Some(partida) = partida {
-                    let cores = [partida.cor; 3];
-                    migrar(partida.lugar, pasta.to_string(), cores, janela, cx);
-                }
-                let frase = dizer_ida(modo, arrumacao.mudados(), &nome);
-                tela.oferecer_arrumacao_de_volta(frase, ordens, arrumacao, janela, cx);
+            move |tela, chegaram, janela, cx| {
+                tela.dizer_que_chegaram(modo, chegaram, partida, janela, cx);
             },
         );
+    }
+
+    fn dizer_que_chegaram(
+        &mut self,
+        modo: Modo,
+        chegaram: Chegaram,
+        partida: Option<Partida>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Chegaram {
+            ordens,
+            alvo: Alvo { pasta, nome },
+            arrumacao,
+        } = chegaram;
+        if arrumacao.mudados() == 0 {
+            let aviso = Aviso::novo(dizer_que_ja_estava(ordens.len(), &nome));
+            return self.avisar(aviso, janela, cx);
+        }
+        if let Some(partida) = partida {
+            let cores = [partida.cor; 3];
+            migrar(partida.lugar, pasta.to_string(), cores, janela, cx);
+        }
+        let frase = dizer_ida(modo, arrumacao.mudados(), &nome);
+        self.oferecer_arrumacao_de_volta(frase, ordens, arrumacao, janela, cx);
     }
 
     fn tirar_escolhidos(&mut self, pasta: PastaId, janela: &mut Window, cx: &mut Context<Self>) {
@@ -279,7 +316,7 @@ impl Tela {
     }
 
     pub(super) fn escolher_pasta(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        if self.perguntando(cx) || self.lugar == Lugar::Lixeira || self.escolhidos(cx).is_empty() {
+        if self.lugar == Lugar::Lixeira || self.escolhidos(cx).is_empty() {
             return;
         }
         let ponto = self.de_onde_partem(cx).map_or_else(
@@ -395,7 +432,7 @@ impl Tela {
     }
 
     pub(super) fn criar_pasta(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        if self.pasta.is_some() && !self.perguntando(cx) {
+        if self.pasta.is_some() {
             self.perguntar_nome_da_nova(None, janela, cx);
         }
     }
@@ -432,11 +469,11 @@ impl Tela {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let itens = contar(
-            self.escolhidos(cx).len(),
-            "item escolhido",
-            "itens escolhidos",
-        );
+        let ordens = self.escolhidos(cx);
+        if ordens.is_empty() {
+            return;
+        }
+        let itens = contar(ordens.len(), "item escolhido", "itens escolhidos");
         let pergunta = PerguntaDeNome {
             titulo: NOVA,
             frase: format!("Ela já nasce com {itens}."),
@@ -444,14 +481,25 @@ impl Tela {
             nome: NOVA.to_owned(),
         };
         self.perguntar_nome(pergunta, janela, cx, move |tela, nome, janela, cx| {
+            let ordens = ordens.clone();
             tela.gravar(
                 janela,
                 cx,
                 move |biblioteca| {
-                    let pasta = biblioteca.criar_pasta(&nome, None)?;
-                    Ok(Alvo { pasta, nome })
+                    let levados = Levados::achar(biblioteca, ordens)?;
+                    let (pasta, arrumacao) = criar_com(biblioteca, &nome, |biblioteca, pasta| {
+                        modo.arrumar(biblioteca, &levados.itens, pasta)
+                    })?;
+                    let nome = nome_guardado(biblioteca, pasta).unwrap_or(nome);
+                    Ok(Chegaram {
+                        ordens: levados.ordens,
+                        alvo: Alvo { pasta, nome },
+                        arrumacao,
+                    })
                 },
-                move |tela, alvo, janela, cx| tela.arrumar(modo, alvo, None, janela, cx),
+                move |tela, chegaram, janela, cx| {
+                    tela.dizer_que_chegaram(modo, chegaram, None, janela, cx);
+                },
             );
         });
     }
@@ -595,6 +643,11 @@ struct PerguntaDeNome {
     frase: String,
     confirmar: &'static str,
     nome: String,
+}
+
+fn nome_guardado(biblioteca: &Biblioteca, pasta: PastaId) -> Option<String> {
+    let arvore = Arvore::ler(&biblioteca.leitor().ok()?).ok()?;
+    arvore.achar(pasta).map(|galho| galho.nome.clone())
 }
 
 fn dizer_que_ja_estava(itens: usize, pasta: &str) -> String {

@@ -2,6 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use rookery::store::{Biblioteca, Consulta, Erro, ItemId, Leitor, Pasta, PastaId, Regra};
 
+use crate::lixeira::trazer_os_que_sobraram;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Galho {
     pub id: PastaId,
@@ -116,18 +118,44 @@ impl Arrumacao {
     }
 
     fn fazer(self, biblioteca: &mut Biblioteca) -> Result<Self, Erro> {
-        let feito = por_nas_pastas(biblioteca, &self.postos)
-            .and_then(|()| tirar_das_pastas(biblioteca, &self.tirados));
-        if let Err(erro) = feito {
-            let _vale_o_primeiro_erro = self.desfazer(biblioteca);
+        let mut feita = Self::default();
+        if let Err(erro) = self.fazer_anotando(biblioteca, &mut feita) {
+            let _vale_o_primeiro_erro = feita.desfazer(biblioteca);
             return Err(erro);
         }
-        Ok(self)
+        Ok(feita)
+    }
+
+    fn fazer_anotando(self, biblioteca: &mut Biblioteca, feita: &mut Self) -> Result<(), Erro> {
+        for ligacao in self.postos {
+            biblioteca.por_na_pasta(&ligacao.itens, ligacao.pasta)?;
+            feita.postos.push(ligacao);
+        }
+        for ligacao in self.tirados {
+            biblioteca.tirar_da_pasta(&ligacao.itens, ligacao.pasta)?;
+            feita.tirados.push(ligacao);
+        }
+        Ok(())
     }
 
     pub fn desfazer(&self, biblioteca: &mut Biblioteca) -> Result<(), Erro> {
         por_nas_pastas(biblioteca, &self.tirados)?;
         tirar_das_pastas(biblioteca, &self.postos)
+    }
+}
+
+pub fn criar_com(
+    biblioteca: &mut Biblioteca,
+    nome: &str,
+    arrumar: impl FnOnce(&mut Biblioteca, PastaId) -> Result<Arrumacao, Erro>,
+) -> Result<(PastaId, Arrumacao), Erro> {
+    let pasta = biblioteca.criar_pasta(nome, None)?;
+    match arrumar(biblioteca, pasta) {
+        Ok(arrumacao) => Ok((pasta, arrumacao)),
+        Err(erro) => {
+            let _vale_o_primeiro_erro = biblioteca.apagar_pasta(pasta);
+            Err(erro)
+        }
     }
 }
 
@@ -225,13 +253,7 @@ pub fn apagar(
         Destino::Biblioteca => Vec::new(),
         Destino::Lixeira => que_so_estao_aqui(&leitor, pasta, &pastas)?,
     };
-    biblioteca.apagar_pasta(pasta)?;
-    if !na_lixeira.is_empty()
-        && let Err(erro) = biblioteca.mandar_para_lixeira(&na_lixeira)
-    {
-        let _vale_o_primeiro_erro = biblioteca.trazer_pasta(pasta);
-        return Err(erro);
-    }
+    apagar_com_os_itens(biblioteca, pasta, &na_lixeira)?;
     Ok(Apagada {
         mae,
         pastas,
@@ -239,15 +261,31 @@ pub fn apagar(
     })
 }
 
+fn apagar_com_os_itens(
+    biblioteca: &mut Biblioteca,
+    pasta: PastaId,
+    itens: &[ItemId],
+) -> Result<(), Erro> {
+    biblioteca.apagar_pasta(pasta)?;
+    if itens.is_empty() {
+        return Ok(());
+    }
+    if let Err(erro) = biblioteca.mandar_para_lixeira(itens) {
+        let _vale_o_primeiro_erro = biblioteca.trazer_pasta(pasta);
+        return Err(erro);
+    }
+    Ok(())
+}
+
 impl Apagada {
     pub fn trazer(&self, biblioteca: &mut Biblioteca) -> Result<(), Erro> {
-        if let Some(pasta) = self.pastas.first() {
+        let arvore = Arvore::ler(&biblioteca.leitor()?)?;
+        if let Some(pasta) = self.pastas.first()
+            && arvore.achar(*pasta).is_none()
+        {
             biblioteca.trazer_pasta(*pasta)?;
         }
-        if self.na_lixeira.is_empty() {
-            return Ok(());
-        }
-        biblioteca.trazer_da_lixeira(&self.na_lixeira)
+        trazer_os_que_sobraram(biblioteca, &self.na_lixeira)
     }
 }
 
@@ -313,7 +351,10 @@ mod testes {
     use rookery::store::{Autor, Biblioteca, Consulta, ItemId, PastaId};
     use tempfile::TempDir;
 
-    use super::{Arvore, Conteudo, Destino, adicionar, apagar, mover, o_que_tem, tirar};
+    use super::{
+        Arrumacao, Arvore, Conteudo, Destino, Ligacao, adicionar, apagar, apagar_com_os_itens,
+        criar_com, mover, o_que_tem, tirar,
+    };
     use crate::endereco::autor;
     use crate::lugar::Lugar;
     use crate::retrato::Contagens;
@@ -566,6 +607,74 @@ mod testes {
             .trazer(&mut bancada.biblioteca)
             .expect("a pasta volta com os itens");
         assert_eq!(bancada.quantos(Lugar::Pasta(mae)), 4);
+        assert_eq!(bancada.quantos(Lugar::Lixeira), 0);
+    }
+
+    #[test]
+    fn se_tirar_falha_no_meio_o_item_volta_a_estar_so_onde_estava() {
+        let mut bancada = Bancada::nova();
+        let itens = bancada.guardar(&["corvo.txt", "pega.txt"]);
+        let de_outra_biblioteca = Bancada::nova().guardar(&["tucano.txt"]);
+        let (aves, pretas) = (bancada.pasta("Aves", None), bancada.pasta("Pretas", None));
+        let cartazes = bancada.pasta("Cartazes", None);
+        bancada.por(&itens, aves);
+        bancada.por(&itens, pretas);
+        let ligar = |pasta, itens: &[ItemId]| Ligacao {
+            pasta,
+            itens: itens.to_vec(),
+        };
+        let arrumacao = Arrumacao {
+            postos: vec![ligar(cartazes, &itens)],
+            tirados: vec![ligar(aves, &itens), ligar(pretas, &de_outra_biblioteca)],
+        };
+        assert!(arrumacao.fazer(&mut bancada.biblioteca).is_err());
+        for item in itens {
+            assert_eq!(bancada.pastas_de(item), [aves, pretas]);
+        }
+    }
+
+    #[test]
+    fn se_nao_da_para_arrumar_a_pasta_nova_nao_fica() {
+        let mut bancada = Bancada::nova();
+        let de_outra_biblioteca = Bancada::nova().guardar(&["tucano.txt"]);
+        let criada = criar_com(&mut bancada.biblioteca, "Aves", |biblioteca, pasta| {
+            adicionar(biblioteca, &de_outra_biblioteca, pasta)
+        });
+        assert!(criada.is_err());
+        assert!(bancada.nomes_das_pastas().is_empty());
+    }
+
+    #[test]
+    fn se_a_lixeira_recusa_um_item_a_pasta_volta_e_nenhum_item_sai() {
+        let mut bancada = Bancada::nova();
+        let itens = bancada.guardar(&["corvo.txt", "pega.txt"]);
+        let aves = bancada.pasta("Aves", None);
+        bancada.por(&itens, aves);
+        bancada
+            .biblioteca
+            .mandar_para_lixeira(&itens[1..])
+            .expect("o item vai para a lixeira");
+        assert!(apagar_com_os_itens(&mut bancada.biblioteca, aves, &itens).is_err());
+        assert_eq!(bancada.nomes_das_pastas(), [("Aves".to_owned(), 0)]);
+        assert_eq!(bancada.quantos(Lugar::Pasta(aves)), 1);
+        assert_eq!(bancada.quantos(Lugar::Lixeira), 1);
+    }
+
+    #[test]
+    fn se_a_pasta_ja_voltou_desfazer_ainda_traz_os_itens() {
+        let mut bancada = Bancada::nova();
+        let itens = bancada.guardar(&["corvo.txt", "pega.txt"]);
+        let aves = bancada.pasta("Aves", None);
+        bancada.por(&itens, aves);
+        let apagada = apagar(&mut bancada.biblioteca, aves, Destino::Lixeira).expect("a pasta sai");
+        bancada
+            .biblioteca
+            .trazer_pasta(aves)
+            .expect("a pasta volta por outro caminho");
+        apagada
+            .trazer(&mut bancada.biblioteca)
+            .expect("os itens voltam");
+        assert_eq!(bancada.quantos(Lugar::Pasta(aves)), 2);
         assert_eq!(bancada.quantos(Lugar::Lixeira), 0);
     }
 

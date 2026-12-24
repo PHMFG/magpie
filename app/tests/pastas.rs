@@ -2,7 +2,10 @@
 mod apoio;
 
 use apoio::{Acervo, Prova};
-use gpui::{Modifiers, MouseButton, Pixels, Point, TestAppContext, point, px};
+use gpui::{
+    Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Point,
+    TestAppContext, point, px,
+};
 use rookery::store::{ItemId, PastaId};
 
 const PRIMEIRA_FOTO: Point<Pixels> = point(px(260.0), px(110.0));
@@ -64,6 +67,34 @@ impl Estante {
 fn escolher_o_primeiro(prova: &mut Prova) {
     prova.ir_ate("Itens");
     prova.teclar("home");
+}
+
+fn escrever_pasta_nova_para_o_primeiro(prova: &mut Prova, nome: &str) {
+    escolher_o_primeiro(prova);
+    prova.teclar("f");
+    prova.escolher_no_menu("Nova pasta");
+    prova.esperar_texto("Dialog", "Nova pasta");
+    prova.cx.simulate_input(nome);
+}
+
+fn clicar_sem_andar(prova: &mut Prova, onde: Point<Pixels>) {
+    let aperto = MouseDownEvent {
+        button: MouseButton::Left,
+        position: onde,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    };
+    let soltura = MouseUpEvent {
+        button: MouseButton::Left,
+        position: onde,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+    };
+    prova.cx.update(|janela, cx| {
+        janela.dispatch_event(PlatformInput::MouseDown(aperto), cx);
+        janela.dispatch_event(PlatformInput::MouseUp(soltura), cx);
+    });
 }
 
 fn arrastar(prova: &mut Prova, de: Point<Pixels>, ate: Point<Pixels>, modificadores: Modifiers) {
@@ -173,6 +204,123 @@ fn a_pasta_criada_pelo_item_ja_nasce_com_ele(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_pasta_nova_recebe_o_item_da_pergunta_mesmo_se_a_escolha_muda(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["gralha", "pega"]);
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["gralha", "pega"]);
+    escrever_pasta_nova_para_o_primeiro(&mut prova, "Aves");
+    prova.teclar_sem_andar("enter");
+    prova.teclar_sem_andar("right");
+    prova.esperar_texto("Status", "1 item adicionado a Aves.");
+    assert_eq!(estante.pastas_de(estante.itens[1]).len(), 1);
+    assert!(estante.pastas_de(estante.itens[0]).is_empty());
+}
+
+#[gpui::test]
+fn a_pasta_nova_recebe_o_item_mesmo_se_a_pessoa_abre_outro_lugar(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["gralha", "pega"]);
+    estante.pasta("Outra", None, &[]);
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["gralha", "pega"]);
+    escrever_pasta_nova_para_o_primeiro(&mut prova, "Aves");
+    prova.teclar_sem_andar("enter");
+    clicar_sem_andar(&mut prova, PRIMEIRA_PASTA);
+    prova.esperar_texto("Status", "1 item adicionado a Aves.");
+    assert_eq!(estante.pastas_de(estante.itens[1]).len(), 1);
+    prova.esperar_itens(&[]);
+}
+
+#[gpui::test]
+fn mover_para_a_pasta_nova_nao_tira_da_aberta_quem_nao_foi_escolhido(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["gralha", "pega"]);
+    let aves = estante.pasta("Aves", None, &estante.itens);
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["gralha", "pega"]);
+    prova.acionar("Aves");
+    prova.esperar_texto("Button", "Ações da pasta");
+    prova.clicar(MouseButton::Right, PRIMEIRA_FOTO);
+    prova.escolher_no_menu("Mover para a pasta");
+    prova.escolher_no_menu("Nova pasta");
+    prova.esperar_texto("Dialog", "Nova pasta");
+    prova.cx.simulate_input("Destino");
+    prova.teclar_sem_andar("enter");
+    prova.teclar_sem_andar("right");
+    prova.esperar_texto("Status", "1 item movido para Destino.");
+    assert_eq!(estante.pastas_de(estante.itens[0]), [aves]);
+    assert!(!estante.pastas_de(estante.itens[1]).contains(&aves));
+}
+
+#[gpui::test]
+fn o_aviso_diz_o_nome_da_pasta_como_ele_foi_guardado(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["pega"]);
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    escrever_pasta_nova_para_o_primeiro(&mut prova, "  Pa\u{301}ssaros   do  sul ");
+    prova.teclar("enter");
+    prova.esperar_texto("Status", "1 item adicionado a Pássaros do sul.");
+    assert_eq!(estante.nomes_das_pastas(), ["Pássaros do sul"]);
+}
+
+#[gpui::test]
+fn adicionar_mantem_a_escolha_quando_outro_item_saiu_ao_mesmo_tempo(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["corvo", "gralha", "pega"]);
+    estante.pasta("Aves", None, &[]);
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    escolher_o_primeiro(&mut prova);
+    estante
+        .acervo
+        .biblioteca()
+        .mandar_para_lixeira(&estante.itens[1..2])
+        .expect("o item vai para a lixeira");
+    prova.teclar("f");
+    prova.escolher_no_menu("Aves");
+    prova.esperar_texto("Status", "1 item adicionado a Aves.");
+    prova.esperar_itens(&["corvo", "pega"]);
+    assert_eq!(prova.escolhidos(), ["pega"]);
+}
+
+#[gpui::test]
+fn quando_so_parte_dos_escolhidos_sai_o_que_fica_continua_escolhido(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["corvo", "gralha", "pega"]);
+    let aves = estante.pasta("Aves", None, &[]);
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    prova.acionar("Entrada");
+    escolher_o_primeiro(&mut prova);
+    prova.teclar("shift-right");
+    prova.teclar("f");
+    prova.ir_no_menu_ate("Aves");
+    prova.teclar_sem_andar("enter");
+    prova.andar_ate("Status", "2 itens adicionados a Aves.");
+    estante
+        .acervo
+        .biblioteca()
+        .tirar_da_pasta(&estante.itens[1..2], aves)
+        .expect("a pasta existe");
+    prova.esperar_itens(&["corvo", "gralha"]);
+    assert_eq!(prova.escolhidos(), ["gralha"]);
+}
+
+#[gpui::test]
+fn a_pergunta_de_apagar_nao_toma_o_lugar_da_que_a_pessoa_abriu(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["pega"]);
+    estante.pasta("Aves", None, &estante.itens);
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["pega"]);
+    prova.clicar(MouseButton::Right, PRIMEIRA_PASTA);
+    prova.ir_no_menu_ate("Apagar a pasta");
+    prova.teclar_sem_andar("enter");
+    prova.teclar_sem_andar("cmd-shift-n");
+    prova.esperar_texto("Dialog", "Nova pasta");
+    prova.cx.simulate_input("Pretas");
+    prova.teclar("enter");
+    prova.esperar_texto("Button", "Pretas");
+    assert!(prova.nomes("AlertDialog").is_empty());
+    assert_eq!(estante.nomes_das_pastas(), ["Aves", "Pretas"]);
+}
+
+#[gpui::test]
 fn arrastar_de_uma_pasta_para_outra_move_e_com_option_mantem_nas_duas(cx: &mut TestAppContext) {
     let estante = Estante::com_fotos(&["gralha", "pega"]);
     let aves = estante.pasta("Aves", None, &estante.itens);
@@ -263,6 +411,31 @@ fn apagar_a_pasta_com_os_itens_manda_para_a_lixeira(cx: &mut TestAppContext) {
     prova.acionar("Desfazer");
     prova.esperar_itens(&["gralha", "pega"]);
     assert_eq!(estante.na_lixeira(), 0);
+}
+
+#[gpui::test]
+fn desfazer_de_apagar_traz_o_resto_quando_um_item_ja_voltou(cx: &mut TestAppContext) {
+    let estante = Estante::com_fotos(&["corvo", "gralha", "pega"]);
+    let aves = estante.pasta("Aves", None, &estante.itens);
+    let mut prova = estante.acervo.abrir(cx);
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    prova.clicar(MouseButton::Right, PRIMEIRA_PASTA);
+    prova.escolher_no_menu("Apagar a pasta");
+    prova.esperar_texto("AlertDialog", "Apagar a pasta Aves?");
+    prova.ir_ate("O que fazer com os itens");
+    prova.teclar("right");
+    prova.acionar_no_dialogo("Apagar a pasta");
+    prova.esperar_texto("Status", "Pasta Aves apagada, 3 itens na lixeira.");
+    estante
+        .acervo
+        .biblioteca()
+        .trazer_da_lixeira(&estante.itens[..1])
+        .expect("o item volta por outro caminho");
+    prova.acionar("Desfazer");
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    assert!(prova.nomes("Alert").is_empty());
+    assert_eq!(estante.na_lixeira(), 0);
+    assert_eq!(estante.pastas_de(estante.itens[2]), [aves]);
 }
 
 #[gpui::test]

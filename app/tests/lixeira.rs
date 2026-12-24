@@ -46,6 +46,24 @@ fn delete_manda_para_a_lixeira_e_desfazer_traz_com_tudo(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn desfazer_traz_o_resto_quando_um_item_ja_voltou(cx: &mut TestAppContext) {
+    let (acervo, itens) = Acervo::com_fotos(&["corvo", "gralha", "pega"]);
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    escolher_o_primeiro(&mut prova);
+    prova.teclar("shift-right");
+    prova.teclar("backspace");
+    prova.esperar_texto("Status", "2 itens na lixeira.");
+    acervo
+        .biblioteca()
+        .trazer_da_lixeira(&itens[1..2])
+        .expect("o item volta por outro caminho");
+    prova.acionar("Desfazer");
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    assert!(prova.nomes("Alert").is_empty());
+}
+
+#[gpui::test]
 fn sem_nada_escolhido_nada_vai_para_a_lixeira(cx: &mut TestAppContext) {
     let (acervo, _) = Acervo::com_fotos(&["pega"]);
     let mut prova = acervo.abrir(cx);
@@ -86,6 +104,21 @@ fn o_item_em_uso_avisa_antes_de_sair(cx: &mut TestAppContext) {
     prova.acionar_no_dialogo("Mover para a lixeira");
     prova.esperar_itens(&["gralha"]);
     prova.esperar_texto("Button", "Desfazer");
+}
+
+#[gpui::test]
+fn um_item_que_entra_e_outro_que_sai_junto_com_o_excluido(cx: &mut TestAppContext) {
+    let (acervo, itens) = Acervo::com_fotos(&["corvo", "gralha", "pega"]);
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    escolher_o_primeiro(&mut prova);
+    acervo
+        .biblioteca()
+        .mandar_para_lixeira(&itens[1..2])
+        .expect("outro programa exclui a gralha");
+    acervo.guardar(&acervo.foto("melro"));
+    prova.teclar("backspace");
+    prova.esperar_itens(&["corvo", "melro"]);
 }
 
 #[gpui::test]

@@ -273,6 +273,29 @@ impl Tela {
         }
     }
 
+    fn com_atalhos(&self, conteudo: AnyElement, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .track_focus(&self.foco)
+            .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
+                tela.escolher_arquivos(janela, cx);
+            }))
+            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
+            .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
+                tela.mover_escolhidos(janela, cx);
+            }))
+            .on_action(cx.listener(|tela, _: &NovaPasta, janela, cx| tela.criar_pasta(janela, cx)))
+            .on_action(cx.listener(|tela, _: &AdicionarAPasta, janela, cx| {
+                tela.escolher_pasta(janela, cx);
+            }))
+            .on_action(cx.listener(|tela, _: &EscolherPasta, janela, cx| {
+                tela.escolher_pasta(janela, cx);
+            }))
+            .child(conteudo)
+            .child(self.avisos.clone())
+    }
+
     fn barra_escondida(&self, quebra: Quebra) -> bool {
         match quebra {
             Quebra::Larga | Quebra::Media => self.barra == Coluna::Recolhida,
@@ -292,31 +315,9 @@ impl Render for Tela {
         Self::perceber_arquivos(div(), cx)
             .relative()
             .size_full()
-            .track_focus(&self.foco)
-            .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
-                tela.escolher_arquivos(janela, cx);
-            }))
-            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| {
-                if !tela.perguntando(cx) {
-                    tela.colar(janela, cx);
-                }
-            }))
-            .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
-                if !tela.perguntando(cx) {
-                    tela.mover_escolhidos(janela, cx);
-                }
-            }))
-            .on_action(cx.listener(|tela, _: &NovaPasta, janela, cx| tela.criar_pasta(janela, cx)))
-            .on_action(cx.listener(|tela, _: &AdicionarAPasta, janela, cx| {
-                tela.escolher_pasta(janela, cx);
-            }))
-            .on_action(cx.listener(|tela, _: &EscolherPasta, janela, cx| {
-                tela.escolher_pasta(janela, cx);
-            }))
-            .child(conteudo)
+            .child(self.com_atalhos(conteudo, cx))
             .child(self.menu.clone())
             .child(self.menu_da_pasta.clone())
             .children(self.pergunta.clone())
-            .child(self.avisos.clone())
     }
 }
