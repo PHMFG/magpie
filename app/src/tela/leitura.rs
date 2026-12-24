@@ -141,7 +141,7 @@ impl Tela {
                     return;
                 }
                 let excluidos = antes.lista.onde_estao(&saindo);
-                let so_eles_sairam = antes.lista.quantos() == nova.quantos() + excluidos.quantos();
+                let so_eles_sairam = antes.lista.perdeu_so(&saindo, &nova);
                 let escolhidos = antes.lista.escolhidos(self.mosaico.read(cx).selecao());
                 self.mosaico.update(cx, |mosaico, cx| {
                     if so_eles_sairam && !excluidos.vazia() {

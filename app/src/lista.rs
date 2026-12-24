@@ -53,6 +53,16 @@ impl Lista {
         selecao
     }
 
+    pub fn perdeu_so(&self, saindo: &HashSet<Ordem>, nova: &Self) -> bool {
+        self.ordens()
+            .filter(|ordem| !saindo.contains(ordem))
+            .eq(nova.ordens())
+    }
+
+    fn ordens(&self) -> impl Iterator<Item = Ordem> {
+        self.entradas.iter().map(|entrada| entrada.ordem)
+    }
+
     fn rotulo(&self, indice: usize) -> Rotulo {
         self.entradas
             .get(indice)
@@ -109,5 +119,45 @@ impl Acervo for Nenhuma {
 
     fn miniatura(&self, _: usize) -> Option<Vec<u8>> {
         None
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use std::collections::HashSet;
+    use std::sync::Arc;
+
+    use rookery::store::{Biblioteca, Consulta};
+
+    use super::{Lista, Nomes};
+    use crate::endereco::autor;
+
+    #[test]
+    fn perder_um_item_nao_e_o_mesmo_que_perder_outro() {
+        let lugar = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+        let mut biblioteca = Biblioteca::abrir_ou_criar(lugar.path().join("biblioteca"), autor())
+            .expect("a pasta é nova");
+        for nome in ["corvo", "gralha", "pega"] {
+            let arquivo = lugar.path().join(nome);
+            std::fs::write(&arquivo, nome).expect("a pasta temporária aceita escrita");
+            biblioteca.guardar(&arquivo).expect("o arquivo é guardado");
+        }
+        let todos = biblioteca
+            .leitor()
+            .and_then(|leitor| leitor.procurar(&Consulta::default()))
+            .expect("a biblioteca responde");
+        let lista = |quais: &[usize]| {
+            let entradas = quais.iter().map(|onde| todos[*onde]).collect();
+            let leitor = biblioteca.leitor().expect("a biblioteca abre");
+            Lista::nova(entradas, Arc::<Nomes>::default(), leitor)
+        };
+        let saindo = |quais: &[usize]| -> HashSet<_> {
+            quais.iter().map(|onde| todos[*onde].ordem).collect()
+        };
+        let antes = lista(&[0, 1, 2]);
+        assert!(antes.perdeu_so(&saindo(&[0]), &lista(&[1, 2])));
+        assert!(!antes.perdeu_so(&saindo(&[0]), &lista(&[0, 2])));
+        assert!(!antes.perdeu_so(&saindo(&[0, 1]), &lista(&[1, 2])));
+        assert!(!antes.perdeu_so(&saindo(&[0]), &lista(&[2, 1])));
     }
 }
