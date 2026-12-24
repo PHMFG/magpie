@@ -62,6 +62,13 @@ impl Acervo {
             .item()
     }
 
+    pub fn perder_o_banco(&self) {
+        let pasta = self.endereco().achar().expect("a biblioteca foi criada");
+        for nome in ["rookery.db", "rookery.db-shm", "rookery.db-wal"] {
+            let _nem_todo_banco_tem_diario = std::fs::remove_file(pasta.join(nome));
+        }
+    }
+
     pub fn foto(&self, nome: &str) -> PathBuf {
         let tom = nome.bytes().fold(0_u8, u8::wrapping_add);
         let caminho = self.lugar.path().join(format!("{nome}.png"));

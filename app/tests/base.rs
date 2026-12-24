@@ -3,6 +3,7 @@ mod apoio;
 
 use apoio::Acervo;
 use gpui::TestAppContext;
+use rookery::store::Erro;
 
 #[gpui::test]
 fn escolher_arquivos_na_primeira_tela_cria_a_biblioteca_com_eles(cx: &mut TestAppContext) {
@@ -80,6 +81,29 @@ fn a_biblioteca_que_sumiu_diz_o_que_fazer(cx: &mut TestAppContext) {
     let mut prova = acervo.abrir(cx);
     prova.esperar_texto("Button", "Procurar a biblioteca");
     assert!(!pasta.exists());
+}
+
+#[gpui::test]
+fn a_biblioteca_sem_o_banco_diz_o_que_fazer_e_nao_recomeca_vazia(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["pega"]);
+    let pasta = acervo.endereco().achar().expect("a biblioteca foi criada");
+    acervo.perder_o_banco();
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_texto("Button", "Procurar a biblioteca");
+    let erro = Erro::BancoPerdido {
+        caminho: pasta.join("rookery.db"),
+    };
+    let textos = prova.textos();
+    assert!(textos.contains(&erro.o_que_houve()), "{textos:?}");
+    assert!(
+        textos.contains(&erro.proximo_passo().to_owned()),
+        "{textos:?}"
+    );
+    assert!(matches!(
+        acervo.endereco().criar(),
+        Err(Erro::BancoPerdido { .. })
+    ));
+    assert!(!pasta.join("rookery.db").exists());
 }
 
 #[gpui::test]
