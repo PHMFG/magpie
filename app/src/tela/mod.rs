@@ -212,7 +212,7 @@ impl Tela {
                     .child(chegada::convite(cx))
                     .into_any_element(),
             },
-            _ if self.arraste == Arraste::Arquivos => self.mosaico_com_arquivos_em_cima(cx),
+            _ if self.arraste != Arraste::Nenhum => self.mosaico_com_arquivos_em_cima(cx),
             _ => self.mosaico.clone().into_any_element(),
         }
     }
@@ -302,6 +302,7 @@ impl Render for Tela {
         Self::perceber_arquivos(div(), cx)
             .relative()
             .size_full()
+            .child(Self::rede_de_soltar(cx))
             .child(self.com_atalhos(conteudo, cx))
             .child(self.menu.clone())
             .children(self.pergunta.clone())

@@ -4,9 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext, AsyncWindowContext, Context, DragMoveEvent, ExternalPaths,
-    InteractiveElement, IntoElement, ParentElement, PathPromptOptions, PlatformInput, Styled, Task,
-    WeakEntity, Window, div,
+    AnyElement, App, AppContext, AsyncWindowContext, Context, DispatchPhase, DragMoveEvent,
+    ExternalPaths, InteractiveElement, IntoElement, MouseUpEvent, ParentElement, PathPromptOptions,
+    PlatformInput, Styled, Task, WeakEntity, Window, canvas, div,
 };
 use rookery::cli::escrever_numero;
 use rookery::store::{Biblioteca, PastaId};
@@ -28,10 +28,16 @@ pub enum Ritmo {
     Parando,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Arraste {
     Nenhum,
-    Arquivos,
+    Arquivos(Vec<PathBuf>),
+}
+
+impl Arraste {
+    fn leva(&self, caminhos: &[PathBuf]) -> bool {
+        matches!(self, Self::Arquivos(levados) if levados == caminhos)
+    }
 }
 
 pub enum Chegada {
@@ -180,17 +186,40 @@ impl Tela {
         elemento: E,
         cx: &mut Context<Self>,
     ) -> E {
-        elemento
-            .on_drag_move::<ExternalPaths>(cx.listener(|tela, arraste, janela, cx| {
-                contar_como_mouse(arraste, janela, cx);
-                if tela.arraste == Arraste::Nenhum {
-                    tela.arraste = Arraste::Arquivos;
-                    cx.notify();
-                }
-            }))
-            .on_drop(cx.listener(|tela, soltos: &ExternalPaths, janela, cx| {
-                tela.trazer(soltos.paths().to_vec(), tela.lugar.destino(), janela, cx);
-            }))
+        elemento.on_drag_move::<ExternalPaths>(cx.listener(|tela, arraste, janela, cx| {
+            contar_como_mouse(arraste, janela, cx);
+            let caminhos = arraste.drag(cx).paths();
+            if !tela.arraste.leva(caminhos) {
+                tela.arraste = Arraste::Arquivos(caminhos.to_vec());
+                cx.notify();
+            }
+        }))
+    }
+
+    pub(super) fn rede_de_soltar(cx: &Context<Self>) -> impl IntoElement + use<> {
+        let tela = cx.weak_entity();
+        canvas(
+            |_, _, _| (),
+            move |_, (), janela, _| {
+                janela.on_mouse_event(move |_: &MouseUpEvent, fase, janela, cx| {
+                    if fase == DispatchPhase::Bubble {
+                        let _a_tela_fechou =
+                            tela.update(cx, |tela, cx| tela.trazer_o_que_sobrou(janela, cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+
+    fn trazer_o_que_sobrou(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let arraste = std::mem::replace(&mut self.arraste, Arraste::Nenhum);
+        if let Arraste::Arquivos(caminhos) = arraste
+            && cx.stop_active_drag(janela)
+        {
+            self.trazer(caminhos, self.lugar.destino(), janela, cx);
+        }
     }
 
     pub(super) fn conferir_arraste(&mut self, cx: &Context<Self>) {
