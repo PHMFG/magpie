@@ -302,7 +302,6 @@ impl Render for Tela {
         Self::perceber_arquivos(div(), cx)
             .relative()
             .size_full()
-            .child(Self::rede_de_soltar(cx))
             .child(self.com_atalhos(conteudo, cx))
             .child(self.menu.clone())
             .children(self.pergunta.clone())

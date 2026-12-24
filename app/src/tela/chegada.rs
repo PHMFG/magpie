@@ -182,21 +182,23 @@ impl Tela {
         }
     }
 
-    pub(super) fn perceber_arquivos<E: InteractiveElement>(
+    pub(super) fn perceber_arquivos<E: InteractiveElement + ParentElement>(
         elemento: E,
         cx: &mut Context<Self>,
     ) -> E {
-        elemento.on_drag_move::<ExternalPaths>(cx.listener(|tela, arraste, janela, cx| {
-            contar_como_mouse(arraste, janela, cx);
-            let caminhos = arraste.drag(cx).paths();
-            if !tela.arraste.leva(caminhos) {
-                tela.arraste = Arraste::Arquivos(caminhos.to_vec());
-                cx.notify();
-            }
-        }))
+        elemento
+            .on_drag_move::<ExternalPaths>(cx.listener(|tela, arraste, janela, cx| {
+                contar_como_mouse(arraste, janela, cx);
+                let caminhos = arraste.drag(cx).paths();
+                if !tela.arraste.leva(caminhos) {
+                    tela.arraste = Arraste::Arquivos(caminhos.to_vec());
+                    cx.notify();
+                }
+            }))
+            .child(Self::rede_de_soltar(cx))
     }
 
-    pub(super) fn rede_de_soltar(cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn rede_de_soltar(cx: &Context<Self>) -> impl IntoElement + use<> {
         let tela = cx.weak_entity();
         canvas(
             |_, _, _| (),
