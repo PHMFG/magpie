@@ -2,32 +2,26 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use rookery::store::{Erro, Leitor, Pasta, PastaId};
-use rookery::ui::NivelDaBarra;
+use rookery::store::{Erro, Leitor, PastaId};
 
 use crate::lista::Lista;
 use crate::lugar::Lugar;
 use crate::nomes::Nomes;
-
-pub struct PastaNaBarra {
-    pub id: PastaId,
-    pub nome: String,
-    pub nivel: NivelDaBarra,
-}
+use crate::pastas::Arvore;
 
 pub struct Retrato {
     pub visto: u64,
     pub lugar: Lugar,
     pub titulo: String,
     pub lista: Arc<Lista>,
-    pub pastas: Vec<PastaNaBarra>,
+    pub pastas: Arvore,
 }
 
 impl Retrato {
     pub fn ler(pasta: &Path, pedido: Lugar, nomes: Arc<Nomes>) -> Result<Self, Erro> {
         let leitor = Leitor::abrir(pasta)?;
         let visto = nomes.por_em_dia(&leitor)?;
-        let pastas = leitor.pastas()?;
+        let pastas = Arvore::ler(&leitor)?;
         let (lugar, titulo) = lugar_que_existe(pedido, &pastas);
         let entradas = leitor.procurar(&lugar.consulta())?;
         Ok(Self {
@@ -35,7 +29,7 @@ impl Retrato {
             lugar,
             titulo,
             lista: Arc::new(Lista::nova(entradas, nomes, leitor)),
-            pastas: na_barra(&pastas),
+            pastas,
         })
     }
 }
@@ -80,36 +74,17 @@ impl Contagens {
     }
 }
 
-fn lugar_que_existe(pedido: Lugar, pastas: &[Pasta]) -> (Lugar, String) {
+fn lugar_que_existe(pedido: Lugar, pastas: &Arvore) -> (Lugar, String) {
     let titulo = match pedido {
         Lugar::Tudo => "Tudo",
         Lugar::Entrada => "Entrada",
         Lugar::Recentes => "Recentes",
         Lugar::SemEtiqueta => "Sem etiqueta",
         Lugar::Lixeira => "Lixeira",
-        Lugar::Pasta(id) => match pastas.iter().find(|pasta| pasta.id == id) {
+        Lugar::Pasta(id) => match pastas.achar(id) {
             Some(pasta) => &pasta.nome,
             None => return lugar_que_existe(Lugar::Tudo, pastas),
         },
     };
     (pedido, titulo.to_owned())
-}
-
-fn na_barra(pastas: &[Pasta]) -> Vec<PastaNaBarra> {
-    let dentro_de = |mae: Option<PastaId>, nivel| {
-        pastas
-            .iter()
-            .filter(move |pasta| pasta.mae == mae)
-            .map(move |pasta| PastaNaBarra {
-                id: pasta.id,
-                nome: pasta.nome.clone(),
-                nivel,
-            })
-    };
-    dentro_de(None, NivelDaBarra::Primeiro)
-        .flat_map(|primeira| {
-            let filhas = dentro_de(Some(primeira.id), NivelDaBarra::Segundo);
-            std::iter::once(primeira).chain(filhas)
-        })
-        .collect()
 }

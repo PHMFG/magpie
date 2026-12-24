@@ -13,13 +13,15 @@ use image::{Rgb, RgbImage};
 use rookery::store::{Consulta, Lugar};
 
 const PRIMEIRA_FOTO: Point<Pixels> = point(px(260.0), px(110.0));
-const TECLAS_DO_MOSAICO: [&str; 12] = [
+const TECLAS_DO_MOSAICO: [&str; 14] = [
     "backspace",
     "delete",
     "cmd-backspace",
     "cmd-v",
     "cmd-z",
     "cmd-a",
+    "cmd-shift-n",
+    "f",
     "left",
     "right",
     "up",
