@@ -30,7 +30,8 @@ actions!(
         FecharJanela,
         Importar,
         MoverParaLixeira,
-        NovaPasta
+        NovaPasta,
+        VerDeFora
     ]
 );
 
@@ -113,6 +114,7 @@ fn ligar_o_menu(cx: &mut App) {
         Menu::new("Arquivo").items([
             MenuItem::action("Nova pasta", NovaPasta),
             MenuItem::action("Importar…", Importar),
+            MenuItem::action("O que ficou de fora", VerDeFora),
             MenuItem::separator(),
             MenuItem::action("Fechar a janela", FecharJanela),
         ]),
