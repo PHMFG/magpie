@@ -88,6 +88,21 @@ fn o_item_em_uso_avisa_antes_de_sair(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn um_item_que_entra_e_outro_que_sai_junto_com_o_excluido(cx: &mut TestAppContext) {
+    let (acervo, itens) = Acervo::com_fotos(&["corvo", "gralha", "pega"]);
+    let mut prova = acervo.abrir(cx);
+    prova.esperar_itens(&["corvo", "gralha", "pega"]);
+    escolher_o_primeiro(&mut prova);
+    acervo
+        .biblioteca()
+        .mandar_para_lixeira(&itens[1..2])
+        .expect("outro programa exclui a gralha");
+    acervo.guardar(&acervo.foto("melro"));
+    prova.teclar("backspace");
+    prova.esperar_itens(&["corvo", "melro"]);
+}
+
+#[gpui::test]
 fn a_lixeira_mostra_o_que_saiu_e_traz_de_volta(cx: &mut TestAppContext) {
     let (acervo, itens) = Acervo::com_fotos(&["corvo", "gralha", "pega"]);
     acervo
