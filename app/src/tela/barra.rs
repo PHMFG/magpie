@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use gpui::{
-    Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Styled,
-    div, px,
+    Context, FocusHandle, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Styled, div, px,
 };
 use rookery::cli::{escrever_bytes, escrever_numero};
 use rookery::tokens::{espaco, texto};
@@ -36,6 +36,7 @@ pub fn preencher(
     moldura: Moldura,
     retrato: &Retrato,
     contagens: Option<&Contagens>,
+    entrada: &FocusHandle,
     cx: &mut Context<Tela>,
 ) -> Moldura {
     let titulo = titulo_das_pastas(cx);
@@ -68,6 +69,7 @@ pub fn preencher(
             None => item,
         }
     };
+    let moldura = moldura.na_barra(div().absolute().track_focus(entrada));
     let mut moldura = LUGARES
         .into_iter()
         .fold(moldura, |moldura, (lugar, icone, nome)| {

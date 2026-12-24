@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement,
+    AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, Styled, Task, Window, div, prelude::FluentBuilder,
 };
 use rookery::store::{Erro, Ordem, PastaId};
@@ -68,6 +68,8 @@ pub struct Tela {
     lugar: Lugar,
     nomes: Arc<Nomes>,
     foco: FocusHandle,
+    entrada_da_barra: FocusHandle,
+    antes_da_barra: Option<FocusHandle>,
     mosaico: Entity<Mosaico>,
     avisos: Entity<Avisos>,
     aviso: AvisoNaTela,
@@ -121,6 +123,16 @@ impl Tela {
             }
         })
         .detach();
+        let foco_das_fotos = mosaico.focus_handle(cx);
+        cx.on_focus_in(&foco_das_fotos, janela, |_, janela, cx| {
+            cx.defer_in(janela, |tela, _, cx| tela.mostrar_as_fotos(cx));
+        })
+        .detach();
+        let entrada_da_barra = cx.focus_handle();
+        cx.on_focus(&entrada_da_barra, janela, |_, janela, cx| {
+            cx.defer_in(janela, |_, janela, cx| janela.focus_next(cx));
+        })
+        .detach();
         let foco = cx.focus_handle();
         foco.focus(janela, cx);
         cx.on_focus_lost(janela, |tela, janela, cx| tela.foco.focus(janela, cx))
@@ -134,6 +146,8 @@ impl Tela {
             lugar: Lugar::Tudo,
             nomes: Arc::default(),
             foco,
+            entrada_da_barra,
+            antes_da_barra: None,
             mosaico,
             avisos: cx.new(Avisos::novos),
             aviso: AvisoNaTela::Outro,
@@ -193,17 +207,27 @@ impl Tela {
     fn alternar_barra(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
         match Quebra::da_largura(janela.viewport_size().width) {
             Quebra::Larga | Quebra::Media => self.barra = self.barra.outra(),
-            Quebra::Estreita | Quebra::Compacta => self.alternar_por_cima(PorCima::Barra),
+            Quebra::Estreita | Quebra::Compacta if self.por_cima == PorCima::Barra => {
+                self.recolher(janela, cx);
+            }
+            Quebra::Estreita | Quebra::Compacta => self.abrir_a_barra_por_cima(janela, cx),
         }
         cx.notify();
     }
 
-    fn alternar_por_cima(&mut self, qual: PorCima) {
-        self.por_cima = if self.por_cima == qual {
-            PorCima::Nada
-        } else {
-            qual
-        };
+    fn abrir_a_barra_por_cima(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        self.por_cima = PorCima::Barra;
+        self.antes_da_barra = janela.focused(cx);
+        self.entrada_da_barra.focus(janela, cx);
+    }
+
+    fn recolher(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.algo_por_cima_das_fotos(janela)
+            && let Some(antes) = self.antes_da_barra.take()
+        {
+            antes.focus(janela, cx);
+        }
+        self.mostrar_as_fotos(cx);
     }
 
     fn conteudo(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -239,11 +263,8 @@ impl Tela {
         let moldura = Moldura::nova(barra::placa(cx), self.conteudo(cx))
             .coluna_lateral(self.barra)
             .por_cima(self.por_cima)
-            .ao_recolher(move |_, cx| {
-                let _a_tela_fechou = tela.update(cx, |tela, cx| {
-                    tela.por_cima = PorCima::Nada;
-                    cx.notify();
-                });
+            .ao_recolher(move |janela, cx| {
+                let _a_tela_fechou = tela.update(cx, |tela, cx| tela.recolher(janela, cx));
             });
         let Situacao::Aberta(retrato) = &self.situacao else {
             return moldura;
@@ -260,7 +281,7 @@ impl Tela {
         ];
         let contagens = self.contagens.as_ref();
         let quebra = Quebra::da_largura(janela.viewport_size().width);
-        let mut moldura = barra::preencher(moldura, retrato, contagens, cx)
+        let mut moldura = barra::preencher(moldura, retrato, contagens, &self.entrada_da_barra, cx)
             .inspetor(inspetor::resumo(retrato, contagens, escolhidos));
         if self.barra_escondida(quebra) {
             moldura = moldura.ferramenta(ferramentas::abrir_barra(cx));
@@ -282,7 +303,26 @@ impl Tela {
         }
     }
 
-    fn com_atalhos(&self, conteudo: AnyElement, cx: &mut Context<Self>) -> impl IntoElement {
+    fn algo_por_cima_das_fotos(&self, janela: &Window) -> bool {
+        let quebra = Quebra::da_largura(janela.viewport_size().width);
+        match self.por_cima {
+            PorCima::Nada => false,
+            PorCima::Barra => quebra < Quebra::Media,
+            PorCima::Inspetor => quebra < Quebra::Larga,
+        }
+    }
+
+    fn mostrar_as_fotos(&mut self, cx: &mut Context<Self>) {
+        self.por_cima = PorCima::Nada;
+        cx.notify();
+    }
+
+    fn com_atalhos(
+        &self,
+        conteudo: AnyElement,
+        janela: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
             .relative()
             .size_full()
@@ -290,24 +330,30 @@ impl Tela {
             .on_action(cx.listener(|tela, _: &Importar, janela, cx| {
                 tela.escolher_arquivos(janela, cx);
             }))
-            .on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
+            .on_action(cx.listener(|tela, _: &NovaPasta, janela, cx| tela.criar_pasta(janela, cx)))
+            .when(self.ultimo_relato.is_some(), |tela| {
+                tela.on_action(cx.listener(|tela, _: &VerDeFora, janela, cx| {
+                    tela.ver_o_ultimo_relato(janela, cx);
+                }))
+            })
+            .when(!self.algo_por_cima_das_fotos(janela), |tela| {
+                Self::com_atalhos_das_fotos(tela, cx)
+            })
+            .child(conteudo)
+            .child(self.avisos.clone())
+    }
+
+    fn com_atalhos_das_fotos(tela: Div, cx: &mut Context<Self>) -> Div {
+        tela.on_action(cx.listener(|tela, _: &acoes::Colar, janela, cx| tela.colar(janela, cx)))
             .on_action(cx.listener(|tela, _: &MoverParaLixeira, janela, cx| {
                 tela.mover_escolhidos(janela, cx);
             }))
-            .on_action(cx.listener(|tela, _: &NovaPasta, janela, cx| tela.criar_pasta(janela, cx)))
             .on_action(cx.listener(|tela, _: &AdicionarAPasta, janela, cx| {
                 tela.escolher_pasta(janela, cx);
             }))
             .on_action(cx.listener(|tela, _: &EscolherPasta, janela, cx| {
                 tela.escolher_pasta(janela, cx);
             }))
-            .when(self.ultimo_relato.is_some(), |tela| {
-                tela.on_action(cx.listener(|tela, _: &VerDeFora, janela, cx| {
-                    tela.ver_o_ultimo_relato(janela, cx);
-                }))
-            })
-            .child(conteudo)
-            .child(self.avisos.clone())
     }
 
     fn barra_escondida(&self, quebra: Quebra) -> bool {
@@ -329,7 +375,7 @@ impl Render for Tela {
         Self::perceber_arquivos(div(), cx)
             .relative()
             .size_full()
-            .child(self.com_atalhos(conteudo, cx))
+            .child(self.com_atalhos(conteudo, janela, cx))
             .child(self.menu.clone())
             .child(self.menu_da_pasta.clone())
             .children(self.pergunta.clone())
