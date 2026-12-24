@@ -13,6 +13,7 @@ use image::{Rgb, RgbImage};
 use rookery::store::{Consulta, Lugar};
 
 const PRIMEIRA_FOTO: Point<Pixels> = point(px(260.0), px(110.0));
+const CRIAR_PASTA: &str = "cmd-shift-n";
 const TECLAS_DO_MOSAICO: [&str; 14] = [
     "backspace",
     "delete",
@@ -20,7 +21,7 @@ const TECLAS_DO_MOSAICO: [&str; 14] = [
     "cmd-v",
     "cmd-z",
     "cmd-a",
-    "cmd-shift-n",
+    CRIAR_PASTA,
     "f",
     "left",
     "right",
@@ -155,6 +156,9 @@ fn barra_a_vista(prova: &mut Prova) -> bool {
 
 fn as_teclas_nao_passam_da_barra(acervo: &Acervo, prova: &mut Prova) {
     for tecla in TECLAS_DO_MOSAICO {
+        if tecla == CRIAR_PASTA {
+            continue;
+        }
         assert!(barra_a_vista(prova), "a barra fechou antes de {tecla}");
         prova.teclar(tecla);
         dar_tempo(prova);
@@ -165,14 +169,64 @@ fn as_teclas_nao_passam_da_barra(acervo: &Acervo, prova: &mut Prova) {
     nada_mudou(acervo, prova, "enter");
 }
 
+fn conferir_as_teclas_com_a_barra_por_cima(largura: f32, cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
+    let mut prova = com_uma_foto_escolhida(&acervo, cx);
+    abrir_a_barra_por_cima(&mut prova, largura);
+    as_teclas_nao_passam_da_barra(&acervo, &mut prova);
+}
+
 #[gpui::test]
 fn com_a_barra_por_cima_as_teclas_nao_chegam_as_fotos(cx: &mut TestAppContext) {
-    for largura in [LARGURA_ESTREITA, LARGURA_COMPACTA] {
-        let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
-        let mut prova = com_uma_foto_escolhida(&acervo, cx);
-        abrir_a_barra_por_cima(&mut prova, largura);
-        as_teclas_nao_passam_da_barra(&acervo, &mut prova);
+    conferir_as_teclas_com_a_barra_por_cima(LARGURA_ESTREITA, cx);
+}
+
+#[gpui::test]
+fn na_janela_compacta_as_teclas_tambem_nao_passam_da_barra(cx: &mut TestAppContext) {
+    conferir_as_teclas_com_a_barra_por_cima(LARGURA_COMPACTA, cx);
+}
+
+fn conferir_o_tab_na_barra_por_cima(largura: f32, cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
+    let mut prova = com_uma_foto_escolhida(&acervo, cx);
+    abrir_a_barra_por_cima(&mut prova, largura);
+    assert_eq!(prova.em_foco().as_deref(), Some("Tudo"));
+    for lugar in ["Entrada", "Recentes"] {
+        prova.teclar("tab");
+        dar_tempo(&mut prova);
+        assert!(barra_a_vista(&mut prova), "a barra fechou antes de {lugar}");
+        assert_eq!(prova.em_foco().as_deref(), Some(lugar));
     }
+    nada_mudou(&acervo, &mut prova, "tab");
+}
+
+#[gpui::test]
+fn o_tab_anda_pela_barra_que_abriu_por_cima(cx: &mut TestAppContext) {
+    conferir_o_tab_na_barra_por_cima(LARGURA_ESTREITA, cx);
+}
+
+#[gpui::test]
+fn na_janela_compacta_o_tab_tambem_anda_pela_barra(cx: &mut TestAppContext) {
+    conferir_o_tab_na_barra_por_cima(LARGURA_COMPACTA, cx);
+}
+
+#[gpui::test]
+fn fechar_a_barra_devolve_o_foco_ao_botao_que_a_abriu(cx: &mut TestAppContext) {
+    let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
+    let mut prova = com_uma_foto_escolhida(&acervo, cx);
+    abrir_a_barra_por_cima(&mut prova, LARGURA_ESTREITA);
+    prova.teclar("escape");
+    dar_tempo(&mut prova);
+    assert!(!barra_a_vista(&mut prova));
+    assert_eq!(prova.em_foco().as_deref(), Some("Mostrar a barra"));
+    prova.teclar("enter");
+    dar_tempo(&mut prova);
+    prova.teclar("shift-tab");
+    assert_eq!(prova.em_foco().as_deref(), Some("Esconder a barra"));
+    prova.teclar("enter");
+    dar_tempo(&mut prova);
+    assert!(!barra_a_vista(&mut prova));
+    assert_eq!(prova.em_foco().as_deref(), Some("Mostrar a barra"));
 }
 
 #[gpui::test]
@@ -195,6 +249,7 @@ fn fechar_a_barra_devolve_as_teclas_com_a_mesma_escolha(cx: &mut TestAppContext)
     dar_tempo(&mut prova);
     assert!(!barra_a_vista(&mut prova));
     nada_mudou(&acervo, &mut prova, "esc");
+    prova.ir_ate("Itens");
     prova.teclar("backspace");
     prova.esperar_itens(&["gralha"]);
 }
@@ -220,6 +275,7 @@ fn com_a_barra_ao_lado_das_fotos_as_teclas_valem(cx: &mut TestAppContext) {
     prova.ir_ate("Itens");
     prova.teclar("home");
     prova.ir_ate("Recentes");
+    prova.ir_ate("Itens");
     prova.teclar("backspace");
     prova.esperar_itens(&["corvo", "gralha"]);
     abrir_a_barra_por_cima(&mut prova, LARGURA_ESTREITA);

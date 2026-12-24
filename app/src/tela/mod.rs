@@ -68,6 +68,8 @@ pub struct Tela {
     lugar: Lugar,
     nomes: Arc<Nomes>,
     foco: FocusHandle,
+    entrada_da_barra: FocusHandle,
+    antes_da_barra: Option<FocusHandle>,
     mosaico: Entity<Mosaico>,
     avisos: Entity<Avisos>,
     aviso: AvisoNaTela,
@@ -125,6 +127,11 @@ impl Tela {
             cx.defer_in(janela, |tela, _, cx| tela.mostrar_as_fotos(cx));
         })
         .detach();
+        let entrada_da_barra = cx.focus_handle();
+        cx.on_focus(&entrada_da_barra, janela, |_, janela, cx| {
+            cx.defer_in(janela, |_, janela, cx| janela.focus_next(cx));
+        })
+        .detach();
         let foco = cx.focus_handle();
         foco.focus(janela, cx);
         cx.on_focus_lost(janela, |tela, janela, cx| tela.foco.focus(janela, cx))
@@ -138,6 +145,8 @@ impl Tela {
             lugar: Lugar::Tudo,
             nomes: Arc::default(),
             foco,
+            entrada_da_barra,
+            antes_da_barra: None,
             mosaico,
             avisos: cx.new(Avisos::novos),
             aviso: AvisoNaTela::Outro,
@@ -196,17 +205,27 @@ impl Tela {
     fn alternar_barra(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
         match Quebra::da_largura(janela.viewport_size().width) {
             Quebra::Larga | Quebra::Media => self.barra = self.barra.outra(),
-            Quebra::Estreita | Quebra::Compacta => self.alternar_por_cima(PorCima::Barra),
+            Quebra::Estreita | Quebra::Compacta if self.por_cima == PorCima::Barra => {
+                self.recolher(janela, cx);
+            }
+            Quebra::Estreita | Quebra::Compacta => self.abrir_a_barra_por_cima(janela, cx),
         }
         cx.notify();
     }
 
-    fn alternar_por_cima(&mut self, qual: PorCima) {
-        self.por_cima = if self.por_cima == qual {
-            PorCima::Nada
-        } else {
-            qual
-        };
+    fn abrir_a_barra_por_cima(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        self.por_cima = PorCima::Barra;
+        self.antes_da_barra = janela.focused(cx);
+        self.entrada_da_barra.focus(janela, cx);
+    }
+
+    fn recolher(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.algo_por_cima_das_fotos(janela)
+            && let Some(antes) = self.antes_da_barra.take()
+        {
+            antes.focus(janela, cx);
+        }
+        self.mostrar_as_fotos(cx);
     }
 
     fn conteudo(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -242,8 +261,8 @@ impl Tela {
         let moldura = Moldura::nova(barra::placa(cx), self.conteudo(cx))
             .coluna_lateral(self.barra)
             .por_cima(self.por_cima)
-            .ao_recolher(move |_, cx| {
-                let _a_tela_fechou = tela.update(cx, Self::mostrar_as_fotos);
+            .ao_recolher(move |janela, cx| {
+                let _a_tela_fechou = tela.update(cx, |tela, cx| tela.recolher(janela, cx));
             });
         let Situacao::Aberta(retrato) = &self.situacao else {
             return moldura;
@@ -260,7 +279,7 @@ impl Tela {
         ];
         let contagens = self.contagens.as_ref();
         let quebra = Quebra::da_largura(janela.viewport_size().width);
-        let mut moldura = barra::preencher(moldura, retrato, contagens, cx)
+        let mut moldura = barra::preencher(moldura, retrato, contagens, &self.entrada_da_barra, cx)
             .inspetor(inspetor::resumo(retrato, contagens, escolhidos));
         if self.barra_escondida(quebra) {
             moldura = moldura.ferramenta(ferramentas::abrir_barra(cx));
