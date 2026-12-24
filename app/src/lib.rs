@@ -7,6 +7,7 @@ mod lixeira;
 mod lugar;
 mod marca;
 mod nomes;
+mod pastas;
 mod retrato;
 mod tela;
 

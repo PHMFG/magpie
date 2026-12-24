@@ -93,6 +93,12 @@ fn campo_na(arvore: &Value, papel: &str, campo: &str) -> Vec<String> {
         .collect()
 }
 
+fn em_destaque_na(arvore: &Value) -> Option<String> {
+    let destaque = arvore["active_descendant_focus"].as_str()?;
+    let nome = arvore["nodes"][destaque]["aria"]["label"].as_str()?;
+    Some(nome.to_owned())
+}
+
 fn foco_na(arvore: &Value) -> Option<String> {
     let foco = arvore["gpui_focus"].as_str()?;
     let nome = arvore["nodes"][foco]["aria"]["label"].as_str()?;
@@ -131,6 +137,15 @@ impl Prova {
 
     pub fn textos(&mut self) -> Vec<String> {
         campo_na(&self.arvore(), "Label", "value")
+    }
+
+    pub fn valor(&mut self, papel: &str, nome: &str) -> Option<String> {
+        self.arvore()["nodes"]
+            .as_object()?
+            .values()
+            .map(|no| &no["aria"])
+            .find(|aria| aria["role"] == papel && aria["label"] == nome)
+            .and_then(|aria| aria["value"].as_str().map(str::to_owned))
     }
 
     pub fn descricoes(&mut self, papel: &str) -> Vec<String> {
@@ -203,6 +218,22 @@ impl Prova {
         self.teclar("enter");
     }
 
+    pub fn escolher_no_menu(&mut self, nome: &str) {
+        self.ir_no_menu_ate(nome);
+        self.teclar("enter");
+    }
+
+    pub fn ir_no_menu_ate(&mut self, nome: &str) {
+        self.esperar_texto("MenuItem", nome);
+        self.teclar("home");
+        let mut paradas = 0;
+        while em_destaque_na(&self.arvore()).as_deref() != Some(nome) {
+            paradas += 1;
+            assert!(paradas < MAIS_PARADAS, "as setas não chegaram em {nome}");
+            self.teclar("down");
+        }
+    }
+
     pub fn responder_escolha(&mut self, caminhos: Option<Vec<PathBuf>>) {
         self.cx.simulate_path_prompt_response(|_| caminhos);
         self.cx.run_until_parked();
@@ -229,8 +260,12 @@ impl Prova {
     }
 
     pub fn largar(&mut self, onde: Point<Pixels>) {
+        self.largar_com(onde, Modifiers::default());
+    }
+
+    pub fn largar_com(&mut self, onde: Point<Pixels>, modificadores: Modifiers) {
         self.cx
-            .simulate_mouse_up(onde, MouseButton::Left, Modifiers::default());
+            .simulate_mouse_up(onde, MouseButton::Left, modificadores);
     }
 
     pub fn soltar(&mut self, onde: Point<Pixels>, caminhos: &[PathBuf]) {

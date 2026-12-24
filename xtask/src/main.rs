@@ -14,12 +14,7 @@ struct Comentario {
 
 fn main() -> ExitCode {
     let comando = std::env::args().nth(1).unwrap_or_default();
-    let resultado = match comando.as_str() {
-        "comentarios" => recusar_comentarios(),
-        "verificar" => verificar(),
-        _ => Err("use: cargo xtask verificar | comentarios".into()),
-    };
-    match resultado {
+    match executar(&comando) {
         Ok(()) => ExitCode::SUCCESS,
         Err(erro) => {
             eprintln!("{erro}");
@@ -28,25 +23,65 @@ fn main() -> ExitCode {
     }
 }
 
-fn verificar() -> Resultado<()> {
-    recusar_comentarios()?;
-    cargo(&["fmt", "--all", "--check"])?;
-    cargo(&[
-        "clippy",
-        "--workspace",
-        "--all-targets",
-        "--",
-        "-D",
-        "warnings",
-    ])?;
-    cargo(&["test", "--workspace"])
+fn executar(comando: &str) -> Resultado<()> {
+    let fazer = match comando {
+        "comentarios" => recusar_comentarios,
+        "verificar" => verificar,
+        _ => return Err("use: cargo xtask verificar | comentarios".into()),
+    };
+    let raiz = raiz()?;
+    println!("conferindo {}, no commit {}", raiz.display(), commit(&raiz));
+    fazer(&raiz)
 }
 
-fn cargo(argumentos: &[&str]) -> Resultado<()> {
+fn raiz() -> Resultado<PathBuf> {
+    let xtask = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .ok_or("rode com: cargo xtask verificar | comentarios")?;
+    let raiz = xtask.parent().ok_or("o xtask não está em um projeto")?;
+    Ok(raiz.to_path_buf())
+}
+
+fn commit(raiz: &Path) -> String {
+    let descrito = Command::new("git")
+        .args([
+            "describe",
+            "--always",
+            "--exclude=*",
+            "--dirty=, com mudanças ainda sem commit",
+        ])
+        .current_dir(raiz)
+        .output();
+    match descrito {
+        Ok(saida) if saida.status.success() => {
+            String::from_utf8_lossy(&saida.stdout).trim().to_owned()
+        }
+        _ => "desconhecido".to_owned(),
+    }
+}
+
+fn verificar(raiz: &Path) -> Resultado<()> {
+    recusar_comentarios(raiz)?;
+    cargo(raiz, &["fmt", "--all", "--check"])?;
+    cargo(
+        raiz,
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    cargo(raiz, &["test", "--workspace"])
+}
+
+fn cargo(raiz: &Path, argumentos: &[&str]) -> Resultado<()> {
     println!("cargo {}", argumentos.join(" "));
     let situacao = Command::new("cargo")
         .args(argumentos)
-        .current_dir(raiz())
+        .current_dir(raiz)
         .status()?;
     if situacao.success() {
         Ok(())
@@ -55,16 +90,9 @@ fn cargo(argumentos: &[&str]) -> Resultado<()> {
     }
 }
 
-fn raiz() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .map(Path::to_path_buf)
-        .expect("xtask fica dentro da raiz do projeto")
-}
-
-fn recusar_comentarios() -> Resultado<()> {
+fn recusar_comentarios(raiz: &Path) -> Resultado<()> {
     let mut arquivos = Vec::new();
-    listar_rust(&raiz(), &mut arquivos)?;
+    listar_rust(raiz, &mut arquivos)?;
     let mut total = 0;
     for arquivo in &arquivos {
         for comentario in comentarios(&fs::read_to_string(arquivo)?) {

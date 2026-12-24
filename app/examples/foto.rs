@@ -29,6 +29,10 @@ const SEGUNDA_FOTO: Point<Pixels> = point(px(500.0), px(130.0));
 const BOTAO_DA_LIXEIRA: Point<Pixels> = point(px(1050.0), px(30.0));
 const CANTO_VAZIO: Point<Pixels> = point(px(1300.0), px(800.0));
 const PASTA_NA_BARRA: Point<Pixels> = point(px(60.0), px(294.0));
+const PASTA_MAE_NA_BARRA: Point<Pixels> = point(px(60.0), px(298.0));
+const ALTURA_DA_LINHA_DO_MENU: f32 = 28.0;
+const MEIO_DA_PRIMEIRA_LINHA: Point<Pixels> = point(px(60.0), px(18.0));
+const DIVISOR_DO_MENU: f32 = 9.0;
 const LIXEIRA_NA_BARRA: Point<Pixels> = point(px(60.0), px(230.0));
 const MODOS: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
 const JANELAS: [(&str, f32, f32); 3] = [
@@ -336,6 +340,77 @@ fn fotografar_colagem(provisoria: &Path, saida: &str) -> Resultado<()> {
     Ok(())
 }
 
+fn linha_do_menu(menu: Point<Pixels>, linha: u8, divisores: f32) -> Point<Pixels> {
+    let abaixo = f32::from(linha) * ALTURA_DA_LINHA_DO_MENU + divisores * DIVISOR_DO_MENU;
+    menu + MEIO_DA_PRIMEIRA_LINHA + point(px(0.0), px(abaixo))
+}
+
+fn abrir_pasta_mae(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Resultado<()> {
+    clicar(janela, MouseButton::Left, PASTA_MAE_NA_BARRA, cx)?;
+    assentar(janela, cx)
+}
+
+fn abrir_menu_da_mae(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Resultado<()> {
+    clicar(janela, MouseButton::Right, PASTA_MAE_NA_BARRA, cx)?;
+    assentar(janela, cx)
+}
+
+fn juntar_as_de_animais(provisoria: &Path) -> Resultado<()> {
+    let pasta = Endereco::provisorio(provisoria)
+        .achar()
+        .ok_or("a biblioteca foi criada")?;
+    let mut biblioteca = Biblioteca::abrir(&pasta, Autor::tela(APP))?;
+    let animais = biblioteca.criar_pasta("Animais", None)?;
+    for pasta in Leitor::abrir(&pasta)?.pastas()? {
+        if matches!(pasta.nome.as_str(), "gato" | "pássaro") {
+            biblioteca.mover_pasta(pasta.id, Some(animais))?;
+        }
+    }
+    Ok(())
+}
+
+fn fotografar_pastas(provisoria: &Path, saida: &str) -> Resultado<()> {
+    juntar_as_de_animais(provisoria)?;
+    let mut cx = sem_janela()?;
+    let (_, largura, altura) = JANELAS[0];
+    for (modo, nome) in MODOS {
+        let mut fotografar =
+            |cena: &str,
+             arrumar: &dyn Fn(AnyWindowHandle, &mut HeadlessAppContext) -> Resultado<()>|
+             -> Resultado<()> {
+                let janela = abrir_janela(provisoria, (largura, altura), &mut cx)?;
+                cx.update(|cx| trocar_modo(cx, modo));
+                assentar(janela, &mut cx)?;
+                abrir_pasta_mae(janela, &mut cx)?;
+                arrumar(janela, &mut cx)?;
+                cx.capture_screenshot(janela)?
+                    .save(format!("{saida}-{cena}-{nome}.png"))?;
+                Ok(())
+            };
+        fotografar("menu-da-pasta", &abrir_menu_da_mae)?;
+        fotografar("nova-pasta", &|janela, cx| {
+            abrir_menu_da_mae(janela, cx)?;
+            let criar = linha_do_menu(PASTA_MAE_NA_BARRA, 0, 0.0);
+            clicar(janela, MouseButton::Left, criar, cx)?;
+            assentar(janela, cx)
+        })?;
+        fotografar("apagar-pasta", &|janela, cx| {
+            abrir_menu_da_mae(janela, cx)?;
+            let apagar = linha_do_menu(PASTA_MAE_NA_BARRA, 3, 1.0);
+            clicar(janela, MouseButton::Left, apagar, cx)?;
+            assentar(janela, cx)
+        })?;
+        fotografar("adicionar", &|janela, cx| {
+            clicar(janela, MouseButton::Right, PRIMEIRA_FOTO, cx)?;
+            assentar(janela, cx)?;
+            let adicionar = linha_do_menu(PRIMEIRA_FOTO, 0, 0.0);
+            clicar(janela, MouseButton::Left, adicionar, cx)?;
+            assentar(janela, cx)
+        })?;
+    }
+    Ok(())
+}
+
 fn com_amostra(provisoria: &Path) -> Resultado<()> {
     let endereco = Endereco::provisorio(provisoria);
     if endereco.achar().is_none() {
@@ -371,6 +446,10 @@ fn main() -> Resultado<()> {
             com_amostra(amostra.as_ref())?;
             fotografar_lixeira(amostra.as_ref(), saida)
         }
+        [saida, "--amostra", amostra, "pastas"] => {
+            com_amostra(amostra.as_ref())?;
+            fotografar_pastas(amostra.as_ref(), saida)
+        }
         [saida, "--amostra", amostra, "colar"] => {
             com_amostra(amostra.as_ref())?;
             fotografar_colagem(amostra.as_ref(), saida)
@@ -380,7 +459,7 @@ fn main() -> Resultado<()> {
             fotografar(provisoria.path(), saida)
         }
         _ => Err(
-            "use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar | de-fora | lixeira | colar]]"
+            "use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar | de-fora | lixeira | pastas | colar]]"
                 .into(),
         ),
     }

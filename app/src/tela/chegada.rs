@@ -244,7 +244,7 @@ impl Tela {
         div()
             .relative()
             .size_full()
-            .child(self.mosaico.clone())
+            .child(self.itens())
             .child(borda)
             .into_any_element()
     }
