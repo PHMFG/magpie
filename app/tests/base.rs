@@ -1,139 +1,144 @@
 #[expect(dead_code, reason = "cada teste usa uma parte do apoio")]
-mod apoio;
+mod support;
 
-use apoio::Acervo;
 use gpui::TestAppContext;
-use rookery::store::Erro;
+use rookery::store::Error;
+use support::Fixture;
 
 #[gpui::test]
-fn escolher_arquivos_na_primeira_tela_cria_a_biblioteca_com_eles(cx: &mut TestAppContext) {
-    let acervo = Acervo::vazio();
-    let pega = acervo.foto("pega");
-    let mut prova = acervo.abrir(cx);
-    prova.esperar_texto("Button", "Escolher arquivos");
-    prova.acionar("Escolher arquivos");
-    assert!(acervo.endereco().achar().is_none());
-    prova.responder_escolha(Some(vec![pega]));
-    prova.esperar_itens(&["pega"]);
-    assert!(acervo.endereco().achar().is_some());
+fn choosing_files_on_the_first_run_screen_creates_the_library_with_them(cx: &mut TestAppContext) {
+    let fixture = Fixture::empty();
+    let magpie_photo = fixture.photo("pega");
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Escolher arquivos");
+    harness.activate("Escolher arquivos");
+    assert!(fixture.location().known_path().is_none());
+    harness.answer_path_prompt(Some(vec![magpie_photo]));
+    harness.wait_for_items(&["pega"]);
+    assert!(fixture.location().known_path().is_some());
 }
 
 #[gpui::test]
-fn desistir_da_escolha_na_primeira_tela_nao_cria_nada(cx: &mut TestAppContext) {
-    let acervo = Acervo::vazio();
-    let mut prova = acervo.abrir(cx);
-    prova.esperar_texto("Button", "Escolher arquivos");
-    prova.acionar("Escolher arquivos");
-    prova.responder_escolha(None);
-    assert!(acervo.endereco().achar().is_none());
-    prova.esperar_texto("Button", "Escolher arquivos");
+fn giving_up_choosing_on_the_first_run_screen_creates_nothing(cx: &mut TestAppContext) {
+    let fixture = Fixture::empty();
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Escolher arquivos");
+    harness.activate("Escolher arquivos");
+    harness.answer_path_prompt(None);
+    assert!(fixture.location().known_path().is_none());
+    harness.wait_for_name("Button", "Escolher arquivos");
 }
 
 #[gpui::test]
-fn o_mosaico_mostra_as_fotos_sem_a_extensao_no_nome(cx: &mut TestAppContext) {
-    let (acervo, _) = Acervo::com_fotos(&["gralha", "pega"]);
-    acervo.abrir(cx).esperar_itens(&["gralha", "pega"]);
+fn the_mosaic_shows_photos_without_the_extension_in_the_name(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["gralha", "pega"]);
+    fixture.open(cx).wait_for_items(&["gralha", "pega"]);
 }
 
 #[gpui::test]
-fn um_arquivo_sem_previa_tambem_tem_nome(cx: &mut TestAppContext) {
-    let (acervo, _) = Acervo::com_fotos(&["pega"]);
-    let estranho = acervo.pasta().join("receita.xyz");
-    std::fs::write(&estranho, "sal").expect("a pasta temporária aceita escrita");
-    acervo.guardar(&estranho);
-    acervo.abrir(cx).esperar_itens(&["pega", "receita"]);
+fn a_file_without_a_preview_also_has_a_name(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["pega"]);
+    let odd_file = fixture.folder().join("receita.xyz");
+    std::fs::write(&odd_file, "sal").expect("a pasta temporária aceita escrita");
+    fixture.add(&odd_file);
+    fixture.open(cx).wait_for_items(&["pega", "receita"]);
 }
 
 #[gpui::test]
-fn a_pasta_escolhida_mostra_so_o_que_esta_nela(cx: &mut TestAppContext) {
-    let (acervo, itens) = Acervo::com_fotos(&["gralha", "pega"]);
-    let mut biblioteca = acervo.biblioteca();
-    let pasta = biblioteca
-        .criar_pasta("Pretas", None)
+fn the_chosen_folder_shows_only_what_is_in_it(cx: &mut TestAppContext) {
+    let (fixture, items) = Fixture::with_photos(&["gralha", "pega"]);
+    let mut library = fixture.library();
+    let folder = library
+        .create_folder("Pretas", None)
         .expect("a pasta é criada");
-    biblioteca
-        .por_na_pasta(&itens[..1], pasta)
+    library
+        .add_to_folder(&items[..1], folder)
         .expect("o item entra na pasta");
-    let mut prova = acervo.abrir(cx);
-    prova.esperar_itens(&["gralha", "pega"]);
-    prova.acionar("Pretas");
-    prova.esperar_itens(&["gralha"]);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&["gralha", "pega"]);
+    harness.activate("Pretas");
+    harness.wait_for_items(&["gralha"]);
 }
 
 #[gpui::test]
-fn o_nome_trocado_por_outro_programa_aparece(cx: &mut TestAppContext) {
-    let (acervo, itens) = Acervo::com_fotos(&["gralha", "pega"]);
-    let mut prova = acervo.abrir(cx);
-    prova.esperar_itens(&["gralha", "pega"]);
-    acervo
-        .biblioteca()
-        .renomear(itens[0], "corvo.png")
+fn a_name_changed_by_another_program_shows_up(cx: &mut TestAppContext) {
+    let (fixture, items) = Fixture::with_photos(&["gralha", "pega"]);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&["gralha", "pega"]);
+    fixture
+        .library()
+        .rename(items[0], "corvo.png")
         .expect("o item muda de nome");
-    prova.acionar("Tudo");
-    prova.esperar_itens(&["corvo", "pega"]);
+    harness.activate("Tudo");
+    harness.wait_for_items(&["corvo", "pega"]);
 }
 
 #[gpui::test]
-fn a_biblioteca_que_sumiu_diz_o_que_fazer(cx: &mut TestAppContext) {
-    let (acervo, _) = Acervo::com_fotos(&["pega"]);
-    let pasta = acervo.endereco().achar().expect("a biblioteca foi criada");
-    std::fs::rename(&pasta, acervo.pasta().join("outro lugar")).expect("a pasta muda de nome");
-    let mut prova = acervo.abrir(cx);
-    prova.esperar_texto("Button", "Procurar a biblioteca");
-    assert!(!pasta.exists());
+fn a_missing_library_says_what_to_do(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["pega"]);
+    let folder = fixture
+        .location()
+        .known_path()
+        .expect("a biblioteca foi criada");
+    std::fs::rename(&folder, fixture.folder().join("outro lugar")).expect("a pasta muda de nome");
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Procurar a biblioteca");
+    assert!(!folder.exists());
 }
 
 #[gpui::test]
-fn a_biblioteca_sem_o_banco_diz_o_que_fazer_e_nao_recomeca_vazia(cx: &mut TestAppContext) {
-    let (acervo, _) = Acervo::com_fotos(&["pega"]);
-    let pasta = acervo.endereco().achar().expect("a biblioteca foi criada");
-    acervo.perder_o_banco();
-    let mut prova = acervo.abrir(cx);
-    prova.esperar_texto("Button", "Procurar a biblioteca");
-    let erro = Erro::BancoPerdido {
-        caminho: pasta.join("rookery.db"),
+fn a_library_without_its_database_says_what_to_do_and_does_not_start_empty(
+    cx: &mut TestAppContext,
+) {
+    let (fixture, _) = Fixture::with_photos(&["pega"]);
+    let folder = fixture
+        .location()
+        .known_path()
+        .expect("a biblioteca foi criada");
+    fixture.lose_database();
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Procurar a biblioteca");
+    let error = Error::LostDatabase {
+        path: folder.join("rookery.db"),
     };
-    let textos = prova.textos();
-    assert!(textos.contains(&erro.o_que_houve()), "{textos:?}");
-    assert!(
-        textos.contains(&erro.proximo_passo().to_owned()),
-        "{textos:?}"
-    );
+    let texts = harness.texts();
+    assert!(texts.contains(&error.what_happened()), "{texts:?}");
+    assert!(texts.contains(&error.next_step().to_owned()), "{texts:?}");
     assert!(matches!(
-        acervo.endereco().criar(),
-        Err(Erro::BancoPerdido { .. })
+        fixture.location().create(),
+        Err(Error::LostDatabase { .. })
     ));
-    assert!(!pasta.join("rookery.db").exists());
+    assert!(!folder.join("rookery.db").exists());
 }
 
 #[gpui::test]
-fn a_escolha_continua_quando_outro_programa_muda_a_lista(cx: &mut TestAppContext) {
-    let (acervo, itens) = Acervo::com_fotos(&["corvo", "gralha", "pega"]);
-    let mut prova = acervo.abrir(cx);
-    prova.esperar_itens(&["corvo", "gralha", "pega"]);
-    prova.ir_ate("Itens");
-    prova.teclar("end");
-    assert_eq!(prova.escolhidos(), ["corvo"]);
-    acervo
-        .biblioteca()
-        .mandar_para_lixeira(&itens[2..])
+fn the_selection_stays_when_another_program_changes_the_list(cx: &mut TestAppContext) {
+    let (fixture, items) = Fixture::with_photos(&["corvo", "gralha", "pega"]);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&["corvo", "gralha", "pega"]);
+    harness.tab_to("Itens");
+    harness.press("end");
+    assert_eq!(harness.selected(), ["corvo"]);
+    fixture
+        .library()
+        .move_to_trash(&items[2..])
         .expect("o item vai para a lixeira");
-    prova.acionar("Tudo");
-    prova.esperar_itens(&["corvo", "gralha"]);
-    assert_eq!(prova.escolhidos(), ["corvo"]);
+    harness.activate("Tudo");
+    harness.wait_for_items(&["corvo", "gralha"]);
+    assert_eq!(harness.selected(), ["corvo"]);
 }
 
 #[gpui::test]
-fn a_barra_recolhida_tem_como_voltar(cx: &mut TestAppContext) {
-    let (acervo, _) = Acervo::com_fotos(&["pega"]);
-    let mut prova = acervo.abrir(cx);
-    prova.esperar_itens(&["pega"]);
-    prova.acionar("Esconder a barra");
-    prova.esperar_texto("Button", "Mostrar a barra");
-    prova.acionar("Mostrar a barra");
-    prova.esperar("a barra volta", |prova| {
-        !prova
-            .nomes("Button")
+fn a_collapsed_sidebar_can_come_back(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["pega"]);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&["pega"]);
+    harness.activate("Esconder a barra");
+    harness.wait_for_name("Button", "Mostrar a barra");
+    harness.activate("Mostrar a barra");
+    harness.wait_for("a barra volta", |harness| {
+        !harness
+            .names("Button")
             .contains(&"Mostrar a barra".to_owned())
     });
 }
