@@ -1,5 +1,5 @@
 use gpui::{Div, IntoElement, ParentElement, Styled, div, px};
-use rookery::cli::{contar, escrever_bytes, escrever_numero};
+use rookery::cli::{pluralize, format_bytes, format_number};
 use rookery::tokens::{space, text};
 use rookery::ui::{Label, PropertyRow};
 
@@ -16,7 +16,7 @@ pub fn summary(
 ) -> impl IntoElement + use<> {
     let column = div().flex().flex_col().gap(px(space::S2));
     if selected > 0 {
-        let message = contar(selected, "item escolhido", "itens escolhidos");
+        let message = pluralize(selected, "item escolhido", "itens escolhidos");
         return with_retention_note(
             column.child(Label::new(message, text::TITLE_SMALL)),
             snapshot.place,
@@ -27,13 +27,13 @@ pub fn summary(
         .child(PropertyRow::new(
             "itens",
             "Itens",
-            escrever_numero(snapshot.list.count()),
+            format_number(snapshot.list.count()),
         ));
     match (snapshot.place, counts) {
         (Place::All, Some(counts)) => column.child(PropertyRow::new(
             "peso",
             "Peso",
-            escrever_bytes(counts.bytes),
+            format_bytes(counts.bytes),
         )),
         _ => with_retention_note(column, snapshot.place),
     }

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{AnyWindowHandle, HeadlessAppContext, px, size};
 use magpie::{APP, Location, Watch, prepare, root};
-use rookery::cli::criar_amostra;
+use rookery::cli::create_sample;
 use rookery::store::{Author, Query, Reader, Rule};
 use rookery::tokens::ColorMode;
 use rookery::ui::{Motion, set_motion};
@@ -97,7 +97,7 @@ fn main() -> Outcome<()> {
         let created = location.create()?;
         let items = items.to_string_lossy().parse()?;
         timed("criar a amostra", || {
-            criar_amostra(&created, Author::terminal(APP), items, &|_, _| {})
+            create_sample(&created, Author::terminal(APP), items, &|_, _| {})
         })?;
     }
     let library = location.known_path().ok_or("a biblioteca foi criada")?;

@@ -91,10 +91,10 @@ mod tests {
     }
 
     fn trashed(library: &Library) -> usize {
-        contar(library, &Place::Trash.query())
+        count(library, &Place::Trash.query())
     }
 
-    fn contar(library: &Library, query: &Query) -> usize {
+    fn count(library: &Library, query: &Query) -> usize {
         library
             .reader()
             .and_then(|reader| reader.count(query))
@@ -162,6 +162,6 @@ mod tests {
             .and_then(|()| library.restore_from_trash(&items))
             .expect("o item vai e volta");
         assert_eq!(read(&library), before);
-        assert_eq!(contar(&library, &Query::default()), 1);
+        assert_eq!(count(&library, &Query::default()), 1);
     }
 }

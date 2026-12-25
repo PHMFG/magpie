@@ -9,7 +9,7 @@ use gpui::{
     PlatformInput, Point, point, px, size,
 };
 use magpie::{APP, Location, Watch, prepare, root};
-use rookery::cli::criar_amostra;
+use rookery::cli::create_sample;
 use rookery::store::{Author, ItemId, Library, Query, Reader};
 use rookery::tokens::ColorMode;
 use rookery::ui::{Motion, actions, set_color_mode, set_motion};
@@ -416,7 +416,7 @@ fn with_sample(temp_dir: &Path) -> Outcome<()> {
     let location = Location::temporary(temp_dir);
     if location.known_path().is_none() {
         let author = Author::terminal(APP);
-        criar_amostra(&location.create()?, author, SAMPLE_ITEMS, &|_, _| {})?;
+        create_sample(&location.create()?, author, SAMPLE_ITEMS, &|_, _| {})?;
     }
     Ok(())
 }

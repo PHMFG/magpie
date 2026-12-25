@@ -4,7 +4,7 @@ use gpui::{
     Context, FocusHandle, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Styled, div, px,
 };
-use rookery::cli::{escrever_bytes, escrever_numero};
+use rookery::cli::{format_bytes, format_number};
 use rookery::tokens::{space, text};
 use rookery::ui::{
     DraggedItems, GroupTitle, Host, Icon, IconButton, Label, NavItem, Plate, SidebarLevel, State,
@@ -65,7 +65,7 @@ pub fn fill(
             _ => item,
         };
         match counts.and_then(|counts| counts.of_place(place)) {
-            Some(items) => item.count(escrever_numero(items)),
+            Some(items) => item.count(format_number(items)),
             None => item,
         }
     };
@@ -121,5 +121,5 @@ fn footer(bytes: u64, cx: &mut Context<Screen>) -> impl IntoElement + use<> {
         .flex_col()
         .px(px(space::S8))
         .child(Label::new("Tudo neste Mac", text::LABEL_MEDIUM).color(chrome.text))
-        .child(Label::new(escrever_bytes(bytes), text::LABEL_SMALL).color(chrome.text_medium))
+        .child(Label::new(format_bytes(bytes), text::LABEL_SMALL).color(chrome.text_medium))
 }

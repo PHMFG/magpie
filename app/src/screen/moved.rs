@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use gpui::App;
-use rookery::cli::contar;
+use rookery::cli::pluralize;
 use rookery::store::{Error, ItemId, Library, Sequence};
 
 use super::{Screen, ScreenState};
@@ -24,7 +24,7 @@ impl MovedItems {
     }
 
     pub fn count_label(&self) -> String {
-        contar(self.items.len(), "item", "itens")
+        pluralize(self.items.len(), "item", "itens")
     }
 }
 

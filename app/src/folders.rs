@@ -450,7 +450,7 @@ mod tests {
         let mut bench = Workbench::new();
         let items = bench.add(&["pega.txt"]);
         let occupied = |bench: &Workbench| {
-            let originals = bench.library.folder().join("originais");
+            let originals = bench.library.folder().join("originals");
             (bench.counts().bytes, bytes_on_disk(&originals))
         };
         let before = occupied(&bench);

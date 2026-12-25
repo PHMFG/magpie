@@ -4,7 +4,7 @@ use gpui::{
     App, AppContext, Bounds, ClickEvent, Context, Focusable, IntoElement, ParentElement, Pixels,
     Point, Render, Styled, Window, div, px,
 };
-use rookery::cli::contar;
+use rookery::cli::pluralize;
 use rookery::store::{Error, FolderId, ItemId, Library, Sequence};
 use rookery::tokens::{Color, space, text};
 use rookery::ui::{
@@ -224,7 +224,7 @@ impl Screen {
                 Ok((moved.sequences, change))
             },
             move |screen, (sequences, change), window, cx| {
-                let items = contar(change.changed_count(), "item tirado", "itens tirados");
+                let items = pluralize(change.changed_count(), "item tirado", "itens tirados");
                 let message = format!("{items} de {name}.");
                 screen.offer_folder_undo(message, sequences, change, window, cx);
             },
@@ -478,7 +478,7 @@ impl Screen {
         if sequences.is_empty() {
             return;
         }
-        let items = contar(sequences.len(), "item escolhido", "itens escolhidos");
+        let items = pluralize(sequences.len(), "item escolhido", "itens escolhidos");
         let question = NameQuestion {
             title: NEW_FOLDER,
             message: format!("Ela já nasce com {items}."),
@@ -650,7 +650,7 @@ impl Screen {
                     0 => format!("Pasta {name} apagada."),
                     items => format!(
                         "Pasta {name} apagada, {} na lixeira.",
-                        contar(items, "item", "itens")
+                        pluralize(items, "item", "itens")
                     ),
                 };
                 let undo = on_screen(cx, move |screen, window, cx| {
@@ -698,18 +698,18 @@ fn describe_already_there(items: usize, folder: &str) -> String {
 fn describe_move(mode: TransferMode, items: usize, folder: &str) -> String {
     match mode {
         TransferMode::Add => {
-            let items = contar(items, "item adicionado", "itens adicionados");
+            let items = pluralize(items, "item adicionado", "itens adicionados");
             format!("{items} a {folder}.")
         }
         TransferMode::Move { .. } => {
-            let items = contar(items, "item movido", "itens movidos");
+            let items = pluralize(items, "item movido", "itens movidos");
             format!("{items} para {folder}.")
         }
     }
 }
 
 fn describe_content(content: FolderContent) -> String {
-    let items = contar(content.items, "item", "itens");
+    let items = pluralize(content.items, "item", "itens");
     match (content.items, content.folders) {
         (0, 0) => "Ela está vazia.".to_owned(),
         (_, 0) => format!("Ela tem {items}."),

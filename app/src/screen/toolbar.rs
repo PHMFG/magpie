@@ -1,5 +1,5 @@
 use gpui::{Context, IntoElement, ParentElement, Styled, div, px};
-use rookery::cli::contar;
+use rookery::cli::pluralize;
 use rookery::tokens::{space, text};
 use rookery::ui::{Icon, IconButton, Label, SegmentedControl, Slider, ThemeExt, ViewMode};
 
@@ -14,7 +14,7 @@ const SIZE_SLIDER_WIDTH: f32 = 96.0;
 const VIEWS: [ViewMode; 2] = [ViewMode::Mosaic, ViewMode::List];
 
 pub fn title(snapshot: &Snapshot, cx: &mut Context<Screen>) -> impl IntoElement + use<> {
-    let items = contar(snapshot.list.count(), "item", "itens");
+    let items = pluralize(snapshot.list.count(), "item", "itens");
     div()
         .flex()
         .flex_1()

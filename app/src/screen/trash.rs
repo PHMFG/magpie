@@ -1,5 +1,5 @@
 use gpui::{Context, IntoElement, Window};
-use rookery::cli::contar;
+use rookery::cli::pluralize;
 use rookery::ui::{Button, Dialog, Emphasis, EmptyState, Icon, IconButton, Notice};
 
 use super::Screen;
@@ -109,7 +109,7 @@ impl Screen {
 }
 
 fn describe_usage(moved: usize, usage: Usage) -> String {
-    let pages = contar(usage.pages, "página", "páginas");
+    let pages = pluralize(usage.pages, "página", "páginas");
     let position = match (moved, usage.items) {
         (1, _) => format!("Ele aparece em {pages}."),
         (_, 1) => format!("Um deles aparece em {pages}."),

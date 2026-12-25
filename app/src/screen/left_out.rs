@@ -8,7 +8,7 @@ use gpui::{
     KeyDownEvent, ParentElement, Render, Role, StatefulInteractiveElement, Styled,
     UniformListScrollHandle, Window, div, point, prelude::FluentBuilder, px, uniform_list,
 };
-use rookery::cli::{contar, escrever_numero};
+use rookery::cli::{pluralize, format_number};
 use rookery::store::Error;
 use rookery::tokens::{height, radius, space, stroke, text};
 use rookery::ui::{Dialog, DialogAnswer, Label, Notice, ScrollBar, ThemeExt, to_hsla};
@@ -39,7 +39,7 @@ impl Report {
     }
 
     fn message(&self) -> String {
-        let count = contar(self.left_out.len(), "ficou de fora", "ficaram de fora");
+        let count = pluralize(self.left_out.len(), "ficou de fora", "ficaram de fora");
         let reason = match &self.end {
             ImportEnd::Blocked(error) => format!(": {error}"),
             ImportEnd::Completed | ImportEnd::Canceled => String::new(),
@@ -252,12 +252,12 @@ fn row(index: usize, left_out: &LeftOut, end: &ImportEnd, cx: &App) -> impl Into
 }
 
 fn summary(import: &Import, end: &ImportEnd, position: Option<&str>) -> Notice {
-    let added = contar(import.added(), "arquivo guardado", "arquivos guardados");
+    let added = pluralize(import.added(), "arquivo guardado", "arquivos guardados");
     let added = match position {
         Some(position) => format!("{added} {position}"),
         None => added,
     };
-    let left_out = escrever_numero(import.left_out_count());
+    let left_out = format_number(import.left_out_count());
     match (end, import.failures()) {
         (ImportEnd::Blocked(error), _) => Notice::error(format!(
             "{added} antes de parar, {left_out} de fora: {error}"

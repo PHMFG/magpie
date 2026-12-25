@@ -8,7 +8,7 @@ use gpui::{
     ExternalPaths, InteractiveElement, IntoElement, MouseUpEvent, ParentElement, PathPromptOptions,
     PlatformInput, Styled, Task, WeakEntity, Window, canvas, div,
 };
-use rookery::cli::escrever_numero;
+use rookery::cli::format_number;
 use rookery::store::{FolderId, Library};
 use rookery::ui::{Button, DropArea, Emphasis, EmptyState, Icon, IconButton, Notice};
 
@@ -147,8 +147,8 @@ impl Screen {
         let (done_count, total) = (import.done_count(), import.total());
         let message = format!(
             "Guardando {} de {}",
-            escrever_numero(done_count),
-            escrever_numero(total)
+            format_number(done_count),
+            format_number(total)
         );
         let screen = cx.weak_entity();
         let notice = Notice::progress(message, fraction(done_count, total)).offer(
