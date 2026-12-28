@@ -715,10 +715,8 @@ fn describe_content(content: FolderContent) -> String {
         (_, 0) => format!("It has {items}."),
         (0, 1) => "It has 1 folder inside, which is deleted too.".to_owned(),
         (0, folders) => format!("It has {folders} folders inside, which are deleted too."),
-        (_, 1) => format!("It has {items} and 1 folder inside, which is deleted too."),
-        (_, folders) => {
-            format!("It has {items} and {folders} folders inside, which are deleted too.")
-        }
+        (_, 1) => format!("It has {items}. The folder inside is deleted too."),
+        (_, folders) => format!("It has {items}. The {folders} folders inside are deleted too."),
     }
 }
 

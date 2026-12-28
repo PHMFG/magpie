@@ -37,13 +37,30 @@ cd magpie && cargo run --release -p magpie -- --library LIBRARY_FOLDER
 
 Without `--library`, Magpie opens the last library you used. If there is none, it creates one in `Pictures/by ph Library` when you choose or drop your first files.
 
-A library made by a test version, before Rookery `v0.3.0`, does not open. Magpie says so and changes nothing in it.
-
 To check the code before you send a change:
 
 ```bash
 git config core.hooksPath .githooks && cargo xtask verify
 ```
+
+### If you used Magpie before December 28, 2026
+
+A library made before Rookery `v0.3.0` does not open in this version, and it is not converted. What you see depends on how you open Magpie:
+
+- **Without `--library`, Magpie starts empty**, as on the first run, and does not mention the old library. Your files are still there, unchanged, in `Pictures/Biblioteca by ph` or in the folder you had chosen.
+- **With `--library` and the old folder**, Magpie says that a test version made the library, and changes nothing in it.
+
+To see the old library, use the last Magpie that opens it, in a separate copy of the code:
+
+```bash
+git clone https://github.com/PHMFG/magpie magpie-old
+```
+
+```bash
+cd magpie-old && git checkout 3b43abc && cargo run --release -p magpie -- --library "$HOME/Pictures/Biblioteca by ph"
+```
+
+Folders and tags do not move from one library to the other. Add the files again to the new one.
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/color-dark.svg"><img src="docs/brand/icons/color-light.svg" width="20" height="20" alt=""></picture>&nbsp; The brand
 

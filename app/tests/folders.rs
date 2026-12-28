@@ -393,7 +393,7 @@ fn deleting_a_folder_keeps_the_items_and_undo_brings_it_back(cx: &mut TestAppCon
     harness.wait_for_name("AlertDialog", "Delete the folder References?");
     assert_eq!(
         harness.descriptions("AlertDialog"),
-        ["It has 2 items and 1 folder inside, which is deleted too."]
+        ["It has 2 items. The folder inside is deleted too."]
     );
     assert!(
         harness
