@@ -21,7 +21,7 @@ fn copy_image(harness: &Harness) {
 fn wait_for_pasted(harness: &mut Harness, expected_count: usize) {
     harness.wait_for("the pasted image", |harness| {
         let items = harness.items();
-        items.len() == expected_count && items.iter().any(|name| name.starts_with("Imagem colada "))
+        items.len() == expected_count && items.iter().any(|name| name.starts_with("Pasted image "))
     });
 }
 

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use rookery::store::{Author, Error, Library, UserSettings};
 
 pub const APP: &str = "magpie";
-const NEW_LIBRARY: &str = "Pictures/Biblioteca by ph";
+const NEW_LIBRARY: &str = "Pictures/by ph Library";
 
 pub struct Location {
     requested: Option<PathBuf>,
@@ -23,8 +23,8 @@ impl Location {
     pub fn temporary(folder: &Path) -> Self {
         Self {
             requested: None,
-            settings: UserSettings::at(folder.join("ajustes")),
-            new_library_path: folder.join("biblioteca"),
+            settings: UserSettings::at(folder.join("settings")),
+            new_library_path: folder.join("library"),
         }
     }
 

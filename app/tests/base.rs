@@ -1,9 +1,68 @@
 #[expect(dead_code, reason = "each test uses a part of the support code")]
 mod support;
 
-use gpui::TestAppContext;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use gpui::{TestAppContext, point, px};
 use rookery::store::Error;
 use support::Fixture;
+
+const OLD_FORMAT: &str =
+    "CREATE TABLE versao (atual INTEGER, minima INTEGER); INSERT INTO versao VALUES (3, 2);";
+
+fn make_test_version_library(folder: &Path) {
+    std::fs::remove_dir_all(folder).expect("the temporary folder accepts writes");
+    std::fs::create_dir_all(folder.join("originais")).expect("the folder is new");
+    std::fs::write(folder.join("originais/notes.txt"), "kept").expect("the folder accepts writes");
+    let written = Command::new("/usr/bin/sqlite3")
+        .arg(folder.join("rookery.db"))
+        .arg(OLD_FORMAT)
+        .status()
+        .expect("sqlite3 comes with macOS");
+    assert!(written.success());
+}
+
+fn contents_of(folder: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+    let mut contents = BTreeMap::new();
+    for entry in std::fs::read_dir(folder).expect("the folder can be read") {
+        let path = entry.expect("the folder can be read").path();
+        if path.is_dir() {
+            contents.extend(contents_of(&path));
+            contents.insert(path, None);
+        } else {
+            let bytes = std::fs::read(&path).expect("the file can be read");
+            contents.insert(path, Some(bytes));
+        }
+    }
+    contents
+}
+
+#[gpui::test]
+fn a_library_from_a_test_version_is_refused_and_left_as_it_was(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["magpie"]);
+    let folder = fixture
+        .location()
+        .known_path()
+        .expect("the library was created");
+    make_test_version_library(&folder);
+    let before = contents_of(&folder);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Find the library");
+    let error = Error::MadeByTestVersion;
+    let texts = harness.texts();
+    assert!(texts.contains(&error.what_happened()), "{texts:?}");
+    assert!(texts.contains(&error.next_step().to_owned()), "{texts:?}");
+    assert!(!harness.names("Button").contains(&"Choose files".to_owned()));
+    harness.drop_files(point(px(600.0), px(400.0)), &[fixture.photo("jay")]);
+    harness.wait_for_name("Alert", "Open a library before adding files.");
+    assert!(matches!(
+        fixture.location().create(),
+        Err(Error::MadeByTestVersion)
+    ));
+    assert_eq!(contents_of(&folder), before);
+}
 
 #[gpui::test]
 fn choosing_files_on_the_first_run_screen_creates_the_library_with_them(cx: &mut TestAppContext) {

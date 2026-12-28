@@ -29,7 +29,7 @@ fn todays_name(extension: &str) -> Result<String, Error> {
         .ok()
         .and_then(|since_epoch| i64::try_from(since_epoch.as_millis()).ok())
         .unwrap_or_default();
-    Ok(format!("Imagem colada {}.{extension}", format_day(now)?))
+    Ok(format!("Pasted image {}.{extension}", format_day(now)?))
 }
 
 fn failure(path: &Path, cause: std::io::Error) -> Error {
@@ -69,7 +69,7 @@ mod tests {
             .and_then(|reader| reader.details(item))
             .expect("the item exists");
         assert_eq!(details.folders, [folder]);
-        assert!(details.name.starts_with("Imagem colada 20"));
+        assert!(details.name.starts_with("Pasted image 20"));
         assert_eq!(details.format, "png");
         assert_eq!(
             std::fs::read(details.original).expect("the original opens"),
