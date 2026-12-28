@@ -4511,8 +4511,8 @@ dependencies = [
 
 [[package]]
 name = "rookery"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "rookery-cli",
  "rookery-indexer",
@@ -4527,8 +4527,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-cli"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "image",
  "rookery-report",
@@ -4538,8 +4538,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-indexer"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "serde",
  "serde_json",
@@ -4547,8 +4547,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-macos"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -4562,8 +4562,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-preview"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "base64",
  "image",
@@ -4576,8 +4576,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-report"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "serde",
  "serde_json",
@@ -4585,8 +4585,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-search"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "rookery-indexer",
  "rookery-store",
@@ -4594,8 +4594,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-store"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "blake3",
  "image",
@@ -4610,13 +4610,13 @@ dependencies = [
 
 [[package]]
 name = "rookery-tokens"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 
 [[package]]
 name = "rookery-ui"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "gpui",
  "image",
@@ -4626,8 +4626,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-update"
-version = "0.2.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.2.0#195d3634a82b0bce1ce684a975270360eebb51dc"
+version = "0.3.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
 dependencies = [
  "blake3",
  "jiff",

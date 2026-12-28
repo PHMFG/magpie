@@ -1,66 +1,79 @@
-<img src="docs/marca/capa.png" alt="magpie: Guarda e acha as suas referências." width="100%">
+<img src="docs/brand/cover.png" alt="magpie: Keeps and finds your references." width="100%">
 
-**O Magpie guarda e encontra imagens, vídeos, áudios, fontes e modelos 3D.** Você solta o arquivo, organiza se quiser e acha depois pelo que ele mostra, mesmo sem etiqueta.
+**Magpie keeps and finds images, videos, audio, fonts, and 3D models.** You drop the file, organize it if you want, and find it later by what it shows, even without a tag.
 
-A pega é preta e branca, com azul nas asas, e tem fama de juntar objetos brilhantes.
+The magpie is black and white, with blue on its wings, and is known for collecting shiny things.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/mosaico-escuro.svg"><img src="docs/marca/icones/mosaico-claro.svg" width="20" height="20" alt=""></picture>&nbsp; O que ele vai fazer
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/mosaic-dark.svg"><img src="docs/brand/icons/mosaic-light.svg" width="20" height="20" alt=""></picture>&nbsp; What it will do
 
-| Parte | O que faz |
+| Part | What it does |
 | :- | :- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/importar-escuro.svg"><img src="docs/marca/icones/importar-claro.svg" width="20" height="20" alt=""></picture> **Guardar** | Soltar, colar, trazer do Firefox ou do Eagle |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/pasta-escuro.svg"><img src="docs/marca/icones/pasta-claro.svg" width="20" height="20" alt=""></picture> **Organizar** | Pastas, pastas inteligentes, etiquetas e notas |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/significado-escuro.svg"><img src="docs/marca/icones/significado-claro.svg" width="20" height="20" alt=""></picture> **Encontrar** | "gatos" acha fotos de gatos que não têm essa palavra em lugar nenhum |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/mosaico-escuro.svg"><img src="docs/marca/icones/mosaico-claro.svg" width="20" height="20" alt=""></picture> **Ver** | Mosaico, grade e lista, com prévia de cada tipo |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/codigo-escuro.svg"><img src="docs/marca/icones/codigo-claro.svg" width="20" height="20" alt=""></picture> **Trabalhar com o seu agente** | Uma CLI diz ao agente de IA o que você selecionou |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/lixeira-escuro.svg"><img src="docs/marca/icones/lixeira-claro.svg" width="20" height="20" alt=""></picture> **Proteger** | Lixeira de 30 dias, com aviso se uma página usa o arquivo |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/import-dark.svg"><img src="docs/brand/icons/import-light.svg" width="20" height="20" alt=""></picture> **Add** | Drop, paste, or bring from Firefox or Eagle |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/folder-dark.svg"><img src="docs/brand/icons/folder-light.svg" width="20" height="20" alt=""></picture> **Organize** | Folders, smart folders, tags, and notes |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/meaning-dark.svg"><img src="docs/brand/icons/meaning-light.svg" width="20" height="20" alt=""></picture> **Find** | "cats" finds photos of cats that do not have that word anywhere |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/mosaic-dark.svg"><img src="docs/brand/icons/mosaic-light.svg" width="20" height="20" alt=""></picture> **View** | Mosaic, grid, and list, with a preview of each kind |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/code-dark.svg"><img src="docs/brand/icons/code-light.svg" width="20" height="20" alt=""></picture> **Work with your agent** | A CLI tells the AI agent what you selected |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/trash-dark.svg"><img src="docs/brand/icons/trash-light.svg" width="20" height="20" alt=""></picture> **Protect** | A 30-day Trash, with a warning if a page uses the file |
 
-Tudo fica no seu computador.
+Everything stays on your computer.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/task-dark.svg"><img src="docs/brand/icons/task-light.svg" width="20" height="20" alt=""></picture>&nbsp; Status
 
-Em construção, em cima do [Rookery](https://github.com/PHMFG/rookery), a base dos apps. Já dá para soltar arquivos e pastas na janela, escolher com Importar ou colar uma imagem copiada, e ver os itens no mosaico ou na lista, no claro e no escuro. O arquivo original fica onde estava. O que você exclui passa 30 dias na lixeira, e dá para trazer de volta. As pastas ficam na barra, uma dentro da outra, e um item pode estar em várias sem ocupar mais espaço. Etiquetas e pesquisa vêm a seguir: [o que falta](https://github.com/PHMFG/magpie/issues).
+Magpie is being built on [Rookery](https://github.com/PHMFG/rookery), the base of the apps. You can already drop files and folders on the window, choose them with Import, or paste a copied image, and see the items in the mosaic or the list, in light and dark. The original file stays where it was. What you delete spends 30 days in Trash, and you can put it back. Folders are in the sidebar, one inside another, and an item can be in several without taking more space. Tags and search come next: [what is missing](https://github.com/PHMFG/magpie/issues).
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/imagens/biblioteca-escuro.jpg"><img src="docs/imagens/biblioteca-claro.jpg" alt="Janela do Magpie com 2.481 itens de teste no mosaico, a barra lateral com as pastas e o resumo à direita" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/library-dark.jpg"><img src="docs/images/library-light.jpg" alt="The Magpie window with 2,481 test items in the mosaic, the sidebar with the folders, and the summary on the right" width="100%"></picture>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/codigo-escuro.svg"><img src="docs/marca/icones/codigo-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Rodar no seu Mac
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/code-dark.svg"><img src="docs/brand/icons/code-light.svg" width="20" height="20" alt=""></picture>&nbsp; Run it on your Mac
 
-Ainda não há app pronto para baixar. Para montar a partir do código:
+There is no app to download yet. To build it from the code:
 
 ```bash
 git clone https://github.com/PHMFG/magpie
 ```
 
 ```bash
-cd magpie && cargo run --release -p magpie -- --library PASTA_DA_BIBLIOTECA
+cd magpie && cargo run --release -p magpie -- --library LIBRARY_FOLDER
 ```
 
-Sem `--library`, o Magpie abre a última biblioteca usada. Se não houver nenhuma, ele cria uma em `Imagens/Biblioteca by ph` quando você escolhe ou solta os primeiros arquivos.
+Without `--library`, Magpie opens the last library you used. If there is none, it creates one in `Pictures/by ph Library` when you choose or drop your first files.
 
-Já tinha uma biblioteca antes do Rookery `v0.2.0`? Na primeira abertura ela passa para o formato novo, com uma cópia do banco antes. As miniaturas antigas de fotos do iPhone continuam com a cor um pouco errada até você fechar o app e rodar, com o programa [`rookery`](https://github.com/PHMFG/rookery) instalado:
+To check the code before you send a change:
 
 ```bash
-rookery rebuild --library PASTA_DA_BIBLIOTECA
+git config core.hooksPath .githooks && cargo xtask verify
 ```
 
-Para conferir o código antes de enviar uma mudança:
+### If you used Magpie before December 28, 2026
+
+A library made before Rookery `v0.3.0` does not open in this version, and it is not converted. What you see depends on how you open Magpie:
+
+- **Without `--library`, Magpie starts empty**, as on the first run, and does not mention the old library. Your files are still there, unchanged, in `Pictures/Biblioteca by ph` or in the folder you had chosen.
+- **With `--library` and the old folder**, Magpie says that a test version made the library, and changes nothing in it.
+
+To see the old library, use the last Magpie that opens it, in a separate copy of the code:
 
 ```bash
-git config core.hooksPath .githooks && cargo xtask verificar
+git clone https://github.com/PHMFG/magpie magpie-old
 ```
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/cor-escuro.svg"><img src="docs/marca/icones/cor-claro.svg" width="20" height="20" alt=""></picture>&nbsp; A marca
+```bash
+cd magpie-old && git checkout 3b43abc && cargo run --release -p magpie -- --library "$HOME/Pictures/Biblioteca by ph"
+```
 
-Uma cor só, sempre chapada. No claro, a janela inteira é azul. No escuro, o azul fica na placa atrás do nome.
+Folders and tags do not move from one library to the other. Add the files again to the new one.
 
-<img src="docs/marca/paleta.png" alt="Azul #005DFF, branco #FFFFFF e azul no escuro #7DA9FF" width="432">
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/color-dark.svg"><img src="docs/brand/icons/color-light.svg" width="20" height="20" alt=""></picture>&nbsp; The brand
 
-<a href="https://github.com/PHMFG/rookery"><img src="docs/marca/feito-com-rookery.svg" alt="feito com rookery" width="209"></a>
+A single color, always flat. In light mode, the whole window is blue. In dark mode, the blue stays on the plate behind the name.
 
-## A família
+<img src="docs/brand/palette.png" alt="Blue #005DFF, white #FFFFFF, and blue on dark #7DA9FF" width="432">
 
-<table><tr><td width="33%"><a href="https://github.com/PHMFG/rookery"><img src="docs/marca/familia/rookery.png" alt="rookery"></a><br>A base em Rust</td><td width="33%"><a href="https://github.com/PHMFG/magpie"><img src="docs/marca/capa.png" alt="magpie"></a><br>Guarda e acha as suas referências</td><td width="33%"><a href="https://github.com/PHMFG/weaver"><img src="docs/marca/familia/weaver.png" alt="weaver"></a><br>Notas que você tece do seu jeito</td></tr></table>
+<a href="https://github.com/PHMFG/rookery"><img src="docs/brand/made-with-rookery.svg" alt="made with rookery" width="217"></a>
 
-## Licença
+## The family
 
-O código é público, mas não é aberto. Uma pessoa pode usar e modificar só para uso pessoal. Uma empresa pode instalar e hospedar para uso próprio, sem modificar. Ninguém pode distribuir, vender nem oferecer como serviço. O texto que vale está em [LICENSE](LICENSE).
+<table><tr><td width="33%"><a href="https://github.com/PHMFG/rookery"><img src="docs/brand/family/rookery.png" alt="rookery"></a><br>The Rust base</td><td width="33%"><a href="https://github.com/PHMFG/magpie"><img src="docs/brand/cover.png" alt="magpie"></a><br>Keeps and finds your references</td><td width="33%"><a href="https://github.com/PHMFG/weaver"><img src="docs/brand/family/weaver.png" alt="weaver"></a><br>Notes you weave your own way</td></tr></table>
+
+## License
+
+The code is public, but it is not open source. A person may use and modify it only for personal use. A company may install and host it for its own use, without modifying it. No one may distribute it, sell it, or offer it as a service. The text that counts is in [LICENSE](LICENSE).

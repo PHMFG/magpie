@@ -1,0 +1,29 @@
+name: Improvement
+description: A new feature or a change to something that exists
+title: "[improvement] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem this solves
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: It is done when
+      placeholder: |
+        - [ ] The color filter appears in the sidebar
+        - [ ] It works from the keyboard
+        - [ ] It filters 100,000 files in less than 100 ms
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: What is left out
+  - type: input
+    id: design
+    attributes:
+      label: Link to the design in Figma
