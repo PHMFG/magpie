@@ -71,23 +71,23 @@ mod tests {
     use crate::place::Place;
 
     fn with_items(count: usize) -> (TempDir, Library, Vec<ItemId>) {
-        let place = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-        let mut library = Library::open_or_create(place.path().join("biblioteca"), author())
-            .expect("a pasta é nova");
+        let place = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let mut library = Library::open_or_create(place.path().join("library"), author())
+            .expect("the folder is new");
         let items = (0..count)
             .map(|number| {
                 let file = place.path().join(format!("{number}.txt"));
-                std::fs::write(&file, number.to_string()).expect("a pasta aceita escrita");
-                library.add(&file).expect("o arquivo é guardado").item()
+                std::fs::write(&file, number.to_string()).expect("the folder accepts writes");
+                library.add(&file).expect("the file is added").item()
             })
             .collect();
         (place, library, items)
     }
 
     fn use_on_page(library: &Library, page: &str, items: &[ItemId]) {
-        Library::open(library.folder(), Author::screen("caderno"))
+        Library::open(library.folder(), Author::screen("notebook"))
             .and_then(|mut notebook| notebook.set_usages(page, items))
-            .expect("o outro app avisa o uso");
+            .expect("the other app reports the use");
     }
 
     fn trashed(library: &Library) -> usize {
@@ -98,15 +98,15 @@ mod tests {
         library
             .reader()
             .and_then(|reader| reader.count(query))
-            .expect("a biblioteca responde")
+            .expect("the library answers")
     }
 
     #[test]
     fn an_item_in_use_says_on_how_many_pages_and_stays() {
         let (_temp_dir, mut library, items) = with_items(3);
-        use_on_page(&library, "Viagem.md", &items[..2]);
-        use_on_page(&library, "Aves.md", &items[..1]);
-        let outcome = trash_if_unused(&mut library, &items).expect("a biblioteca responde");
+        use_on_page(&library, "Trip.md", &items[..2]);
+        use_on_page(&library, "Birds.md", &items[..1]);
+        let outcome = trash_if_unused(&mut library, &items).expect("the library answers");
         let expected = Usage { items: 2, pages: 2 };
         assert!(matches!(outcome, TrashOutcome::InUse(usage) if usage == expected));
         assert_eq!(trashed(&library), 0);
@@ -115,16 +115,18 @@ mod tests {
     #[test]
     fn a_page_still_shows_an_item_that_is_in_the_trash() {
         let (_temp_dir, mut library, items) = with_items(1);
-        use_on_page(&library, "Viagem.md", &items);
+        use_on_page(&library, "Trip.md", &items);
         library
             .move_to_trash(&items)
-            .expect("o item vai para a lixeira");
-        let cleanup = library.empty_trash(Duration::ZERO).expect("a limpeza roda");
+            .expect("the item goes to Trash");
+        let cleanup = library
+            .empty_trash(Duration::ZERO)
+            .expect("the cleanup runs");
         assert_eq!((cleanup.items, cleanup.in_use), (0, 1));
         let original = library
             .original_path(items[0])
-            .expect("o item tem original");
-        assert_eq!(std::fs::read(original).expect("o original abre"), b"0");
+            .expect("the item has an original");
+        assert_eq!(std::fs::read(original).expect("the original opens"), b"0");
     }
 
     #[test]
@@ -134,7 +136,7 @@ mod tests {
             trash_if_unused(&mut library, &items),
             Ok(TrashOutcome::Moved)
         ));
-        let cleanup = empty_expired(&mut library).expect("a limpeza roda");
+        let cleanup = empty_expired(&mut library).expect("the cleanup runs");
         assert_eq!(cleanup.items, 0);
         assert_eq!(trashed(&library), 2);
     }
@@ -143,24 +145,24 @@ mod tests {
     fn putting_back_restores_folder_tag_note_and_rating() {
         let (_temp_dir, mut library, items) = with_items(1);
         let folder = library
-            .create_folder("Aves", None)
-            .expect("a pasta é criada");
+            .create_folder("Birds", None)
+            .expect("the folder is created");
         library
             .add_to_folder(&items, folder)
-            .and_then(|()| library.add_tags(&items, &["azul"]))
-            .and_then(|()| library.set_note(items[0], "vista no parque"))
+            .and_then(|()| library.add_tags(&items, &["blue"]))
+            .and_then(|()| library.set_note(items[0], "seen in the park"))
             .and_then(|()| library.set_rating(&items, Rating::MAX))
-            .expect("os dados são gravados");
+            .expect("the data is written");
         let read = |library: &Library| {
-            let reader = library.reader().expect("a biblioteca abre");
-            let details = reader.details(items[0]).expect("o item existe");
+            let reader = library.reader().expect("the library opens");
+            let details = reader.details(items[0]).expect("the item exists");
             (details.folders, details.tags, details.note, details.rating)
         };
         let before = read(&library);
         library
             .move_to_trash(&items)
             .and_then(|()| library.restore_from_trash(&items))
-            .expect("o item vai e volta");
+            .expect("the item goes and comes back");
         assert_eq!(read(&library), before);
         assert_eq!(count(&library, &Query::default()), 1);
     }

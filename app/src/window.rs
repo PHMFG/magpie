@@ -19,7 +19,7 @@ const MIN_SIZE: Size<f32> = Size {
 };
 const WINDOW_BUTTONS: (f32, f32) = (16.0, 15.0);
 
-pub const ITEMS_CONTEXT: &str = "Itens";
+pub const ITEMS_CONTEXT: &str = "Items";
 
 actions!(
     magpie,
@@ -42,7 +42,7 @@ pub fn prepare(mode: ColorMode, cx: &mut App) -> gpui::Result<()> {
 }
 
 pub fn open(location: Location, watch: Watch, cx: &mut App) {
-    prepare(ColorMode::Light, cx).expect("as fontes vêm no pacote");
+    prepare(ColorMode::Light, cx).expect("the fonts come with the package");
     set_appearance(cx, Appearance::System);
     install_menu(cx);
     let opening = cx.open_window(options(cx), move |window, cx| {
@@ -100,19 +100,19 @@ fn install_menu(cx: &mut App) {
         KeyBinding::new("f", ChooseFolder, Some(ITEMS_CONTEXT)),
     ]);
     cx.set_menus([
-        Menu::new(APP).items([MenuItem::action("Encerrar o Magpie", Quit)]),
-        Menu::new("Arquivo").items([
-            MenuItem::action("Nova pasta", NewFolder),
-            MenuItem::action("Importar…", ImportFiles),
-            MenuItem::action("O que ficou de fora", ShowLeftOut),
+        Menu::new(APP).items([MenuItem::action("Quit Magpie", Quit)]),
+        Menu::new("File").items([
+            MenuItem::action("New folder", NewFolder),
+            MenuItem::action("Import…", ImportFiles),
+            MenuItem::action("What was left out", ShowLeftOut),
             MenuItem::separator(),
-            MenuItem::action("Fechar a janela", CloseWindow),
+            MenuItem::action("Close window", CloseWindow),
         ]),
-        Menu::new("Editar").items([MenuItem::action("Colar", actions::PasteText)]),
+        Menu::new("Edit").items([MenuItem::action("Paste", actions::PasteText)]),
         Menu::new("Item").items([
-            MenuItem::action("Adicionar à pasta…", AddToFolder),
+            MenuItem::action("Add to folder…", AddToFolder),
             MenuItem::separator(),
-            MenuItem::action("Mover para a lixeira", MoveToTrash),
+            MenuItem::action("Move to Trash", MoveToTrash),
         ]),
     ]);
 }

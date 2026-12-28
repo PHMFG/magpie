@@ -76,11 +76,11 @@ impl Counts {
 
 fn existing_place(requested: Place, folders: &FolderTree) -> (Place, String) {
     let title = match requested {
-        Place::All => "Tudo",
-        Place::Inbox => "Entrada",
-        Place::Recent => "Recentes",
-        Place::Untagged => "Sem etiqueta",
-        Place::Trash => "Lixeira",
+        Place::All => "All",
+        Place::Inbox => "Inbox",
+        Place::Recent => "Recent",
+        Place::Untagged => "Untagged",
+        Place::Trash => "Trash",
         Place::Folder(id) => match folders.find(id) {
             Some(folder) => &folder.name,
             None => return existing_place(Place::All, folders),

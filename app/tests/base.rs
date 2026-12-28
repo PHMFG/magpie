@@ -1,4 +1,4 @@
-#[expect(dead_code, reason = "cada teste usa uma parte do apoio")]
+#[expect(dead_code, reason = "each test uses a part of the support code")]
 mod support;
 
 use gpui::TestAppContext;
@@ -8,13 +8,13 @@ use support::Fixture;
 #[gpui::test]
 fn choosing_files_on_the_first_run_screen_creates_the_library_with_them(cx: &mut TestAppContext) {
     let fixture = Fixture::empty();
-    let magpie_photo = fixture.photo("pega");
+    let magpie_photo = fixture.photo("magpie");
     let mut harness = fixture.open(cx);
-    harness.wait_for_name("Button", "Escolher arquivos");
-    harness.activate("Escolher arquivos");
+    harness.wait_for_name("Button", "Choose files");
+    harness.activate("Choose files");
     assert!(fixture.location().known_path().is_none());
     harness.answer_path_prompt(Some(vec![magpie_photo]));
-    harness.wait_for_items(&["pega"]);
+    harness.wait_for_items(&["magpie"]);
     assert!(fixture.location().known_path().is_some());
 }
 
@@ -22,67 +22,67 @@ fn choosing_files_on_the_first_run_screen_creates_the_library_with_them(cx: &mut
 fn giving_up_choosing_on_the_first_run_screen_creates_nothing(cx: &mut TestAppContext) {
     let fixture = Fixture::empty();
     let mut harness = fixture.open(cx);
-    harness.wait_for_name("Button", "Escolher arquivos");
-    harness.activate("Escolher arquivos");
+    harness.wait_for_name("Button", "Choose files");
+    harness.activate("Choose files");
     harness.answer_path_prompt(None);
     assert!(fixture.location().known_path().is_none());
-    harness.wait_for_name("Button", "Escolher arquivos");
+    harness.wait_for_name("Button", "Choose files");
 }
 
 #[gpui::test]
 fn the_mosaic_shows_photos_without_the_extension_in_the_name(cx: &mut TestAppContext) {
-    let (fixture, _) = Fixture::with_photos(&["gralha", "pega"]);
-    fixture.open(cx).wait_for_items(&["gralha", "pega"]);
+    let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
+    fixture.open(cx).wait_for_items(&["jay", "magpie"]);
 }
 
 #[gpui::test]
 fn a_file_without_a_preview_also_has_a_name(cx: &mut TestAppContext) {
-    let (fixture, _) = Fixture::with_photos(&["pega"]);
-    let odd_file = fixture.folder().join("receita.xyz");
-    std::fs::write(&odd_file, "sal").expect("a pasta temporária aceita escrita");
+    let (fixture, _) = Fixture::with_photos(&["magpie"]);
+    let odd_file = fixture.folder().join("recipe.xyz");
+    std::fs::write(&odd_file, "salt").expect("the temporary folder accepts writes");
     fixture.add(&odd_file);
-    fixture.open(cx).wait_for_items(&["pega", "receita"]);
+    fixture.open(cx).wait_for_items(&["magpie", "recipe"]);
 }
 
 #[gpui::test]
 fn the_chosen_folder_shows_only_what_is_in_it(cx: &mut TestAppContext) {
-    let (fixture, items) = Fixture::with_photos(&["gralha", "pega"]);
+    let (fixture, items) = Fixture::with_photos(&["jay", "magpie"]);
     let mut library = fixture.library();
     let folder = library
-        .create_folder("Pretas", None)
-        .expect("a pasta é criada");
+        .create_folder("Black", None)
+        .expect("the folder is created");
     library
         .add_to_folder(&items[..1], folder)
-        .expect("o item entra na pasta");
+        .expect("the item goes into the folder");
     let mut harness = fixture.open(cx);
-    harness.wait_for_items(&["gralha", "pega"]);
-    harness.activate("Pretas");
-    harness.wait_for_items(&["gralha"]);
+    harness.wait_for_items(&["jay", "magpie"]);
+    harness.activate("Black");
+    harness.wait_for_items(&["jay"]);
 }
 
 #[gpui::test]
 fn a_name_changed_by_another_program_shows_up(cx: &mut TestAppContext) {
-    let (fixture, items) = Fixture::with_photos(&["gralha", "pega"]);
+    let (fixture, items) = Fixture::with_photos(&["jay", "magpie"]);
     let mut harness = fixture.open(cx);
-    harness.wait_for_items(&["gralha", "pega"]);
+    harness.wait_for_items(&["jay", "magpie"]);
     fixture
         .library()
-        .rename(items[0], "corvo.png")
-        .expect("o item muda de nome");
-    harness.activate("Tudo");
-    harness.wait_for_items(&["corvo", "pega"]);
+        .rename(items[0], "crow.png")
+        .expect("the item is renamed");
+    harness.activate("All");
+    harness.wait_for_items(&["crow", "magpie"]);
 }
 
 #[gpui::test]
 fn a_missing_library_says_what_to_do(cx: &mut TestAppContext) {
-    let (fixture, _) = Fixture::with_photos(&["pega"]);
+    let (fixture, _) = Fixture::with_photos(&["magpie"]);
     let folder = fixture
         .location()
         .known_path()
-        .expect("a biblioteca foi criada");
-    std::fs::rename(&folder, fixture.folder().join("outro lugar")).expect("a pasta muda de nome");
+        .expect("the library was created");
+    std::fs::rename(&folder, fixture.folder().join("elsewhere")).expect("the folder is renamed");
     let mut harness = fixture.open(cx);
-    harness.wait_for_name("Button", "Procurar a biblioteca");
+    harness.wait_for_name("Button", "Find the library");
     assert!(!folder.exists());
 }
 
@@ -90,14 +90,14 @@ fn a_missing_library_says_what_to_do(cx: &mut TestAppContext) {
 fn a_library_without_its_database_says_what_to_do_and_does_not_start_empty(
     cx: &mut TestAppContext,
 ) {
-    let (fixture, _) = Fixture::with_photos(&["pega"]);
+    let (fixture, _) = Fixture::with_photos(&["magpie"]);
     let folder = fixture
         .location()
         .known_path()
-        .expect("a biblioteca foi criada");
+        .expect("the library was created");
     fixture.lose_database();
     let mut harness = fixture.open(cx);
-    harness.wait_for_name("Button", "Procurar a biblioteca");
+    harness.wait_for_name("Button", "Find the library");
     let error = Error::LostDatabase {
         path: folder.join("rookery.db"),
     };
@@ -113,32 +113,30 @@ fn a_library_without_its_database_says_what_to_do_and_does_not_start_empty(
 
 #[gpui::test]
 fn the_selection_stays_when_another_program_changes_the_list(cx: &mut TestAppContext) {
-    let (fixture, items) = Fixture::with_photos(&["corvo", "gralha", "pega"]);
+    let (fixture, items) = Fixture::with_photos(&["crow", "jay", "magpie"]);
     let mut harness = fixture.open(cx);
-    harness.wait_for_items(&["corvo", "gralha", "pega"]);
-    harness.tab_to("Itens");
+    harness.wait_for_items(&["crow", "jay", "magpie"]);
+    harness.tab_to("Items");
     harness.press("end");
-    assert_eq!(harness.selected(), ["corvo"]);
+    assert_eq!(harness.selected(), ["crow"]);
     fixture
         .library()
         .move_to_trash(&items[2..])
-        .expect("o item vai para a lixeira");
-    harness.activate("Tudo");
-    harness.wait_for_items(&["corvo", "gralha"]);
-    assert_eq!(harness.selected(), ["corvo"]);
+        .expect("the item goes to Trash");
+    harness.activate("All");
+    harness.wait_for_items(&["crow", "jay"]);
+    assert_eq!(harness.selected(), ["crow"]);
 }
 
 #[gpui::test]
 fn a_collapsed_sidebar_can_come_back(cx: &mut TestAppContext) {
-    let (fixture, _) = Fixture::with_photos(&["pega"]);
+    let (fixture, _) = Fixture::with_photos(&["magpie"]);
     let mut harness = fixture.open(cx);
-    harness.wait_for_items(&["pega"]);
-    harness.activate("Esconder a barra");
-    harness.wait_for_name("Button", "Mostrar a barra");
-    harness.activate("Mostrar a barra");
-    harness.wait_for("a barra volta", |harness| {
-        !harness
-            .names("Button")
-            .contains(&"Mostrar a barra".to_owned())
+    harness.wait_for_items(&["magpie"]);
+    harness.activate("Hide sidebar");
+    harness.wait_for_name("Button", "Show sidebar");
+    harness.activate("Show sidebar");
+    harness.wait_for("the sidebar comes back", |harness| {
+        !harness.names("Button").contains(&"Show sidebar".to_owned())
     });
 }

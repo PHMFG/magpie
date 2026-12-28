@@ -26,25 +26,25 @@ fn timed<T>(name: &str, action: impl FnOnce() -> T) -> T {
 }
 
 fn measure_reads(folder: &PathBuf) -> Outcome<()> {
-    let reader = timed("abrir o leitor", || Reader::open(folder))?;
+    let reader = timed("open the reader", || Reader::open(folder))?;
     let all = Query::default();
     let unfiled = Query::default().with(Rule::Unfiled);
     let untagged = Query::default().with(Rule::Untagged);
-    timed("contar tudo", || reader.count(&all))?;
-    timed("contar sem pasta", || reader.count(&unfiled))?;
-    timed("contar sem etiqueta", || reader.count(&untagged))?;
-    let folders = timed("listar pastas", || reader.folders())?;
-    timed("contar cada pasta", || {
+    timed("count everything", || reader.count(&all))?;
+    timed("count without a folder", || reader.count(&unfiled))?;
+    timed("count without a tag", || reader.count(&untagged))?;
+    let folders = timed("list folders", || reader.folders())?;
+    timed("count each folder", || {
         folders.iter().try_for_each(|folder| {
             reader
                 .count(&Query::default().with(Rule::Folder(folder.id)))
                 .map(|_| ())
         })
     })?;
-    println!("pastas: {}", folders.len());
-    timed("resumo", || reader.summary())?;
-    let entries = timed("procurar tudo", || reader.find(&all))?;
-    println!("itens: {}", entries.len());
+    println!("folders: {}", folders.len());
+    timed("summary", || reader.summary())?;
+    let entries = timed("find everything", || reader.find(&all))?;
+    println!("items: {}", entries.len());
     Ok(())
 }
 
@@ -81,7 +81,7 @@ fn measure_opening(location: Location) -> Outcome<()> {
         std::thread::sleep(PAUSE);
     }
     println!(
-        "abrir até ver a primeira foto: {:.0} ms",
+        "open until the first photo shows: {:.0} ms",
         start.elapsed().as_secs_f64() * 1000.0
     );
     Ok(())
@@ -90,17 +90,17 @@ fn measure_opening(location: Location) -> Outcome<()> {
 fn main() -> Outcome<()> {
     let arguments: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let [folder, items] = arguments.as_slice() else {
-        return Err("use: medir PASTA ITENS".into());
+        return Err("usage: measure FOLDER ITEMS".into());
     };
     let location = Location::temporary(folder);
     if location.known_path().is_none() {
         let created = location.create()?;
         let items = items.to_string_lossy().parse()?;
-        timed("criar a amostra", || {
+        timed("create the sample", || {
             create_sample(&created, Author::terminal(APP), items, &|_, _| {})
         })?;
     }
-    let library = location.known_path().ok_or("a biblioteca foi criada")?;
+    let library = location.known_path().ok_or("the library was created")?;
     measure_reads(&library)?;
     measure_opening(location)
 }

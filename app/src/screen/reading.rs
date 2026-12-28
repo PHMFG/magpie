@@ -173,7 +173,7 @@ impl Screen {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Abrir biblioteca".into()),
+            prompt: Some("Open library".into()),
         });
         cx.spawn_in(window, async move |screen, cx| {
             let Ok(Ok(Some(folders))) = choice.await else {
@@ -193,10 +193,10 @@ impl Screen {
 }
 
 fn back_up_and_clean(folder: &Path) -> Result<(), String> {
-    let backup_failed = |error| format!("A cópia de hoje não foi feita: {error}");
+    let backup_failed = |error| format!("Today's backup was not made: {error}");
     let mut library = Library::open(folder, author()).map_err(backup_failed)?;
     library.back_up_today().map_err(backup_failed)?;
     empty_expired(&mut library)
         .map(|_| ())
-        .map_err(|error| format!("A lixeira não foi limpa: {error}"))
+        .map_err(|error| format!("Trash was not cleaned up: {error}"))
 }

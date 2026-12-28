@@ -23,7 +23,7 @@ const INTRO_WIDTH: f32 = 420.0;
 const GLYPH_CELL: f32 = 5.0;
 const WORDMARK_STYLE: TypeStyle = at_size(text::BRAND_MEDIUM, 36.0);
 const INTRO: &str =
-    "Reúna aqui as suas imagens, vídeos, áudios, fontes e modelos 3D. Tudo fica neste Mac.";
+    "Gather your images, videos, audio, fonts, and 3D models here. Everything stays on this Mac.";
 
 struct Measures {
     margin: f32,
@@ -114,8 +114,8 @@ fn brand(cx: &Context<Screen>) -> impl IntoElement + use<> {
 
 fn invitation(headline: TypeStyle, cx: &mut Context<Screen>) -> impl IntoElement + use<> {
     let white = cx.theme().on_accent;
-    let rows = ["guarde tudo", "o que brilha"]
-        .map(|row| div().child(Label::new(row, headline).color(white)));
+    let rows =
+        ["keep all", "that shines"].map(|row| div().child(Label::new(row, headline).color(white)));
     div()
         .flex()
         .flex_col()
@@ -128,7 +128,7 @@ fn invitation(headline: TypeStyle, cx: &mut Context<Screen>) -> impl IntoElement
                 .child(Label::new(INTRO, text::BODY_LARGE).color(white)),
         )
         .child(
-            Button::new("escolher", "Escolher arquivos")
+            Button::new("choose", "Choose files")
                 .icon(Icon::Import)
                 .size(ButtonSize::Large)
                 .on_click(cx.listener(|screen, _, window, cx| screen.choose_files(window, cx))),

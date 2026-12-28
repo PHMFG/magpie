@@ -102,7 +102,7 @@ impl Screen {
             let mut mosaic = Mosaic::new(Arc::new(NoItems), cx);
             mosaic.show_captions(Captions::Visible, cx);
             mosaic.set_column_width(toolbar::INITIAL_COLUMN, cx);
-            mosaic.show_waiting("Abrindo a biblioteca", cx);
+            mosaic.show_waiting("Opening the library", cx);
             mosaic
         });
         cx.subscribe_in(
@@ -153,8 +153,8 @@ impl Screen {
             question_folder: None,
             last_report: None,
             queued_reports: VecDeque::new(),
-            menu: cx.new(|cx| PopupMenu::new("Ações do item", [], cx)),
-            folder_menu: cx.new(|cx| PopupMenu::new("Ações da pasta", [], cx)),
+            menu: cx.new(|cx| PopupMenu::new("Item actions", [], cx)),
+            folder_menu: cx.new(|cx| PopupMenu::new("Folder actions", [], cx)),
             read_task: Task::ready(()),
             count_task: Task::ready(()),
             watch_task: Task::ready(()),
@@ -231,7 +231,7 @@ impl Screen {
         match &self.state {
             ScreenState::Stopped(error) => {
                 EmptyState::new(Icon::Alert, error.what_happened(), error.next_step())
-                    .action(Button::new("procurar", "Procurar a biblioteca").on_click(
+                    .action(Button::new("locate", "Find the library").on_click(
                         cx.listener(|screen, _, window, cx| screen.locate_library(window, cx)),
                     ))
                     .into_any_element()

@@ -24,7 +24,7 @@ impl MovedItems {
     }
 
     pub fn count_label(&self) -> String {
-        pluralize(self.items.len(), "item", "itens")
+        pluralize(self.items.len(), "item", "items")
     }
 }
 

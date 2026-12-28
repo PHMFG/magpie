@@ -14,7 +14,7 @@ const SIZE_SLIDER_WIDTH: f32 = 96.0;
 const VIEWS: [ViewMode; 2] = [ViewMode::Mosaic, ViewMode::List];
 
 pub fn title(snapshot: &Snapshot, cx: &mut Context<Screen>) -> impl IntoElement + use<> {
-    let items = pluralize(snapshot.list.count(), "item", "itens");
+    let items = pluralize(snapshot.list.count(), "item", "items");
     div()
         .flex()
         .flex_1()
@@ -28,13 +28,13 @@ pub fn title(snapshot: &Snapshot, cx: &mut Context<Screen>) -> impl IntoElement 
 
 pub fn size_slider(column: f32, cx: &mut Context<Screen>) -> impl IntoElement + use<> {
     let slider = Slider::new(
-        "tamanho",
-        "Tamanho das miniaturas",
+        "thumbnail-size",
+        "Thumbnail size",
         column,
         MIN_COLUMN..=MAX_COLUMN,
     )
     .step(COLUMN_STEP)
-    .describe(|points| format!("{points:.0} pontos"))
+    .describe(|points| format!("{points:.0} points"))
     .on_change(cx.processor(|screen, column_width, _, cx| {
         screen
             .mosaic
@@ -45,7 +45,7 @@ pub fn size_slider(column: f32, cx: &mut Context<Screen>) -> impl IntoElement + 
 }
 
 pub fn show_sidebar_button(cx: &mut Context<Screen>) -> IconButton {
-    IconButton::new("abrir-barra", Icon::Sidebar, "Mostrar a barra")
+    IconButton::new("show-sidebar", Icon::Sidebar, "Show sidebar")
         .on_click(cx.listener(|screen, _, window, cx| screen.toggle_sidebar(window, cx)))
 }
 
@@ -54,9 +54,9 @@ pub fn view_switch(view: ViewMode, cx: &mut Context<Screen>) -> SegmentedControl
         .iter()
         .position(|option| *option == view)
         .unwrap_or_default();
-    SegmentedControl::new("vista", "Vista", current)
-        .option_with_icon(Icon::Mosaic, "Mosaico")
-        .option_with_icon(Icon::List, "Lista")
+    SegmentedControl::new("view", "View", current)
+        .option_with_icon(Icon::Mosaic, "Mosaic")
+        .option_with_icon(Icon::List, "List")
         .on_choose(cx.processor(|screen, escolhida: usize, _, cx| {
             screen.mosaic.update(cx, |mosaic, cx| {
                 mosaic.set_view(VIEWS[escolhida], cx);

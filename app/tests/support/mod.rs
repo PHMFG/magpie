@@ -21,13 +21,13 @@ pub struct Fixture {
 impl Fixture {
     pub fn empty() -> Self {
         Self {
-            temp_dir: tempfile::tempdir().expect("a pasta temporária aceita escrita"),
+            temp_dir: tempfile::tempdir().expect("the temporary folder accepts writes"),
         }
     }
 
     pub fn with_photos(names: &[&str]) -> (Self, Vec<ItemId>) {
         let fixture = Self::empty();
-        fixture.location().create().expect("a pasta é nova");
+        fixture.location().create().expect("the folder is new");
         let items = names
             .iter()
             .map(|name| fixture.add(&fixture.photo(name)))
@@ -47,32 +47,29 @@ impl Fixture {
         let folder = self
             .location()
             .known_path()
-            .expect("a biblioteca foi criada");
-        Library::open(folder, Author::terminal(APP)).expect("a biblioteca abre")
+            .expect("the library was created");
+        Library::open(folder, Author::terminal(APP)).expect("the library opens")
     }
 
     pub fn use_on_page(&self, page: &str, items: &[ItemId]) {
         let folder = self
             .location()
             .known_path()
-            .expect("a biblioteca foi criada");
-        Library::open(folder, Author::screen("caderno"))
+            .expect("the library was created");
+        Library::open(folder, Author::screen("notebook"))
             .and_then(|mut notebook| notebook.set_usages(page, items))
-            .expect("o outro app avisa o uso");
+            .expect("the other app reports the use");
     }
 
     pub fn add(&self, file: &Path) -> ItemId {
-        self.library()
-            .add(file)
-            .expect("o arquivo é guardado")
-            .item()
+        self.library().add(file).expect("the file is added").item()
     }
 
     pub fn lose_database(&self) {
         let folder = self
             .location()
             .known_path()
-            .expect("a biblioteca foi criada");
+            .expect("the library was created");
         for name in ["rookery.db", "rookery.db-shm", "rookery.db-wal"] {
             let _not_every_database_has_a_journal = std::fs::remove_file(folder.join(name));
         }
@@ -83,7 +80,7 @@ impl Fixture {
         let path = self.temp_dir.path().join(format!("{name}.png"));
         RgbImage::from_pixel(64, 48, Rgb([shade, 95, 138]))
             .save(&path)
-            .expect("a pasta temporária aceita escrita");
+            .expect("the temporary folder accepts writes");
         path
     }
 
@@ -143,8 +140,8 @@ impl Harness {
         let written = self
             .cx
             .update(|window, _| window.debug_a11y_tree_json())
-            .expect("o leitor de tela está ligado");
-        serde_json::from_str(&written).expect("a GPUI escreve JSON")
+            .expect("the screen reader is on");
+        serde_json::from_str(&written).expect("GPUI writes JSON")
     }
 
     pub fn names(&mut self, role: &str) -> Vec<String> {
@@ -191,7 +188,10 @@ impl Harness {
 
     pub fn run_until_shown(&mut self, role: &str, name: &str) {
         while !labels_in(&self.current_tree(), role).contains(&name.to_owned()) {
-            assert!(self.cx.executor().tick(), "nada mais anda antes de {name}");
+            assert!(
+                self.cx.executor().tick(),
+                "nothing else moves before {name}"
+            );
         }
     }
 
@@ -199,13 +199,13 @@ impl Harness {
         let mut stops = 0;
         while focused_label(&self.current_tree()).as_deref() != Some(name) {
             stops += 1;
-            assert!(stops < MAX_STOPS, "o Tab não chegou em {name}");
+            assert!(stops < MAX_STOPS, "Tab did not reach {name}");
             self.press_without_running("tab");
         }
     }
 
     pub fn press_without_running(&mut self, key: &'static str) {
-        let key = Keystroke::parse(key).expect("a tecla existe");
+        let key = Keystroke::parse(key).expect("the key exists");
         self.cx.update(|window, cx| {
             window.dispatch_keystroke(key.clone(), cx);
             let release = PlatformInput::KeyUp(KeyUpEvent { keystroke: key });
@@ -217,7 +217,7 @@ impl Harness {
         let mut stops = 0;
         while self.focused().as_deref() != Some(name) {
             stops += 1;
-            assert!(stops < MAX_STOPS, "o Tab não chegou em {name}");
+            assert!(stops < MAX_STOPS, "Tab did not reach {name}");
             self.press("tab");
         }
     }
@@ -228,7 +228,7 @@ impl Harness {
     }
 
     pub fn activate_in_dialog(&mut self, name: &str) {
-        self.tab_to("Cancelar");
+        self.tab_to("Cancel");
         self.press("tab");
         assert_eq!(self.focused().as_deref(), Some(name));
         self.press("enter");
@@ -245,7 +245,7 @@ impl Harness {
         let mut stops = 0;
         while highlighted_label(&self.tree()).as_deref() != Some(name) {
             stops += 1;
-            assert!(stops < MAX_STOPS, "as setas não chegaram em {name}");
+            assert!(stops < MAX_STOPS, "the arrows did not reach {name}");
             self.press("down");
         }
     }
@@ -300,14 +300,14 @@ impl Harness {
     pub fn press(&mut self, key: &'static str) {
         self.cx.simulate_keystrokes(key);
         self.cx.simulate_event(KeyUpEvent {
-            keystroke: Keystroke::parse(key).expect("a tecla existe"),
+            keystroke: Keystroke::parse(key).expect("the key exists"),
         });
     }
 
     pub fn wait_for(&mut self, what: &str, ready: impl Fn(&mut Self) -> bool) {
         let end = Instant::now() + TIMEOUT;
         while !ready(self) {
-            assert!(Instant::now() < end, "demorou: {what}");
+            assert!(Instant::now() < end, "took too long: {what}");
             std::thread::sleep(Duration::from_millis(5));
             self.cx.executor().advance_clock(Duration::from_millis(100));
             self.cx.update(|window, _| window.refresh());

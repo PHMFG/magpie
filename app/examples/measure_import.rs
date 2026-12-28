@@ -78,10 +78,7 @@ async fn measure(
 ) -> gpui::Result<()> {
     longest_stall(window, WARM_UP, || false, cx).await?;
     let idle = longest_stall(window, WARM_UP, || false, cx).await?;
-    println!(
-        "maior intervalo entre quadros, parado: {:.1} ms",
-        in_ms(idle)
-    );
+    println!("longest gap between frames, at rest: {:.1} ms", in_ms(idle));
     let before = count(&library);
     let expected = before + files.len();
     let start = Instant::now();
@@ -97,11 +94,11 @@ async fn measure(
     });
     let longest = longest_stall(window, TIMEOUT, || count.is_ready(), cx).await?;
     println!(
-        "maior intervalo entre quadros, guardando: {:.1} ms",
+        "longest gap between frames, adding: {:.1} ms",
         in_ms(longest)
     );
     println!(
-        "{} arquivos em {:.1} s",
+        "{} files in {:.1} s",
         files.len(),
         count.await.as_secs_f64()
     );
@@ -115,7 +112,7 @@ fn in_ms(time: Duration) -> f64 {
 fn main() -> Outcome<()> {
     let arguments: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let [folder, photos] = arguments.as_slice() else {
-        return Err("use: medir_importacao PASTA FOTOS".into());
+        return Err("usage: measure_import FOLDER PHOTOS".into());
     };
     let location = Location::temporary(folder);
     let library: Arc<Path> = match location.known_path() {
@@ -129,7 +126,7 @@ fn main() -> Outcome<()> {
         .with_quit_mode(QuitMode::Explicit)
         .with_windowing(WindowingRequest::Headless)
         .run(move |cx| {
-            prepare(ColorMode::Light, cx).expect("as fontes vêm no pacote");
+            prepare(ColorMode::Light, cx).expect("the fonts come with the package");
             let options = WindowOptions {
                 show: false,
                 focus: false,

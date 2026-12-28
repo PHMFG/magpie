@@ -19,7 +19,7 @@ fn main() -> ExitCode {
         );
     }
     let Some(location) = requested_library().and_then(Location::for_user) else {
-        eprintln!("use: {APP} [--library PASTA]");
+        eprintln!("usage: {APP} [--library FOLDER]");
         return ExitCode::FAILURE;
     };
     gpui_platform::application()

@@ -35,11 +35,11 @@ const FIRST_ROW_CENTER: Point<Pixels> = point(px(60.0), px(18.0));
 const MENU_DIVIDER: f32 = 9.0;
 const SIDEBAR_TRASH: Point<Pixels> = point(px(60.0), px(230.0));
 const COLOR_MODES: [(ColorMode, &str); 2] =
-    [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")];
+    [(ColorMode::Light, "light"), (ColorMode::Dark, "dark")];
 const WINDOW_SIZES: [(&str, f32, f32); 3] = [
-    ("larga", 1440.0, 900.0),
-    ("estreita", 760.0, 700.0),
-    ("compacta", 344.0, 640.0),
+    ("wide", 1440.0, 900.0),
+    ("narrow", 760.0, 700.0),
+    ("compact", 344.0, 640.0),
 ];
 
 type Outcome<T> = Result<T, Box<dyn Error>>;
@@ -67,11 +67,11 @@ fn add_photos(photos: &Path, temp_dir: &Path) -> Outcome<()> {
         .map(|photo| Ok(library.add(photo)?.item()))
         .collect::<Outcome<Vec<ItemId>>>()?;
     let (references, birds) = items.split_at(items.len() / 2);
-    let parent = library.create_folder("Referências", None)?;
-    let child = library.create_folder("Pássaros", Some(parent))?;
+    let parent = library.create_folder("References", None)?;
+    let child = library.create_folder("Birds", Some(parent))?;
     library.add_to_folder(references, parent)?;
     library.add_to_folder(birds, child)?;
-    library.add_tags(birds, &["voo"])?;
+    library.add_tags(birds, &["flight"])?;
     Ok(())
 }
 
@@ -151,10 +151,10 @@ fn drop_files(window: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Outcome<(
 fn copy_photos(temp_dir: &Path) -> Outcome<Vec<PathBuf>> {
     let library = Location::temporary(temp_dir)
         .known_path()
-        .ok_or("a biblioteca foi criada")?;
+        .ok_or("the library was created")?;
     let reader = Reader::open(library)?;
     let items = reader.item_ids(&Query::default())?;
-    let dropped_folder = temp_dir.join("soltas");
+    let dropped_folder = temp_dir.join("dropped");
     std::fs::create_dir_all(&dropped_folder)?;
     items
         .into_iter()
@@ -173,13 +173,13 @@ fn capture_import(temp_dir: &Path, output: &str) -> Outcome<()> {
     let mut cx = headless()?;
     let (_, width, height) = WINDOW_SIZES[0];
     let window = open_window(temp_dir, (width, height), &mut cx)?;
-    capture_both_modes(window, &format!("{output}-arrastando"), &mut cx, |cx| {
+    capture_both_modes(window, &format!("{output}-dragging"), &mut cx, |cx| {
         hover_files(window, &files, cx)?;
         settle(window, cx)?;
         hover_files(window, &files, cx)?;
         settle(window, cx)
     })?;
-    capture_both_modes(window, &format!("{output}-guardando"), &mut cx, |cx| {
+    capture_both_modes(window, &format!("{output}-adding"), &mut cx, |cx| {
         hover_files(window, &files, cx)?;
         drop_files(window, cx)?;
         for _ in 0..TICKS_TO_MIDWAY {
@@ -206,7 +206,7 @@ fn capture_left_out(temp_dir: &Path, output: &str) -> Outcome<()> {
         drop_files(window, &mut cx)?;
         wait_for_notice(window, &mut cx)?;
         cx.capture_screenshot(window)?
-            .save(format!("{output}-de-fora-{name}.png"))?;
+            .save(format!("{output}-left-out-{name}.png"))?;
     }
     Ok(())
 }
@@ -272,12 +272,12 @@ fn trash_selected(window: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Outco
 fn set_up_trash(temp_dir: &Path) -> Outcome<()> {
     let folder = Location::temporary(temp_dir)
         .known_path()
-        .ok_or("a biblioteca foi criada")?;
+        .ok_or("the library was created")?;
     let items = Reader::open(&folder)?.item_ids(&Query::default())?;
     Library::open(&folder, Author::screen(APP))?.move_to_trash(&items[40..54])?;
-    let mut notebook = Library::open(&folder, Author::screen("caderno"))?;
-    notebook.set_usages("Viagem.md", &items[..1])?;
-    notebook.set_usages("Aves.md", &items[..1])?;
+    let mut notebook = Library::open(&folder, Author::screen("notebook"))?;
+    notebook.set_usages("Trip.md", &items[..1])?;
+    notebook.set_usages("Birds.md", &items[..1])?;
     Ok(())
 }
 
@@ -287,7 +287,7 @@ fn capture_trash(temp_dir: &Path, output: &str) -> Outcome<()> {
     let (_, width, height) = WINDOW_SIZES[0];
     let open = |cx: &mut HeadlessAppContext| open_window(temp_dir, (width, height), cx);
     let window = open(&mut cx)?;
-    capture_both_modes(window, &format!("{output}-desfazer"), &mut cx, |cx| {
+    capture_both_modes(window, &format!("{output}-undo"), &mut cx, |cx| {
         click(window, MouseButton::Left, SECOND_PHOTO, cx)?;
         trash_selected(window, cx)
     })?;
@@ -303,10 +303,10 @@ fn capture_trash(temp_dir: &Path, output: &str) -> Outcome<()> {
         click(window, MouseButton::Left, FIRST_PHOTO, &mut cx)?;
         trash_selected(window, &mut cx)?;
         cx.capture_screenshot(window)?
-            .save(format!("{output}-em-uso-{name}.png"))?;
+            .save(format!("{output}-in-use-{name}.png"))?;
     }
     let window = open(&mut cx)?;
-    capture_both_modes(window, &format!("{output}-lixeira"), &mut cx, |cx| {
+    capture_both_modes(window, &format!("{output}-trash"), &mut cx, |cx| {
         click(window, MouseButton::Left, SIDEBAR_TRASH, cx)?;
         settle(window, cx)?;
         click(window, MouseButton::Left, SECOND_PHOTO, cx)?;
@@ -336,7 +336,7 @@ fn capture_paste(temp_dir: &Path, output: &str) -> Outcome<()> {
         })?;
         wait_for_notice(window, &mut cx)?;
         cx.capture_screenshot(window)?
-            .save(format!("{output}-colando-{name}.png"))?;
+            .save(format!("{output}-pasting-{name}.png"))?;
     }
     Ok(())
 }
@@ -359,11 +359,11 @@ fn open_parent_menu(window: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Out
 fn group_animal_folders(temp_dir: &Path) -> Outcome<()> {
     let folder = Location::temporary(temp_dir)
         .known_path()
-        .ok_or("a biblioteca foi criada")?;
+        .ok_or("the library was created")?;
     let mut library = Library::open(&folder, Author::screen(APP))?;
-    let animals = library.create_folder("Animais", None)?;
+    let animals = library.create_folder("Animals", None)?;
     for folder in Reader::open(&folder)?.folders()? {
-        if matches!(folder.name.as_str(), "gato" | "pássaro") {
+        if matches!(folder.name.as_str(), "cat" | "bird") {
             library.move_folder(folder.id, Some(animals))?;
         }
     }
@@ -388,20 +388,20 @@ fn capture_folders(temp_dir: &Path, output: &str) -> Outcome<()> {
                     .save(format!("{output}-{scene}-{name}.png"))?;
                 Ok(())
             };
-        capture("menu-da-pasta", &open_parent_menu)?;
-        capture("nova-pasta", &|window, cx| {
+        capture("folder-menu", &open_parent_menu)?;
+        capture("folder-new", &|window, cx| {
             open_parent_menu(window, cx)?;
             let create = menu_row(SIDEBAR_PARENT_FOLDER, 0, 0.0);
             click(window, MouseButton::Left, create, cx)?;
             settle(window, cx)
         })?;
-        capture("apagar-pasta", &|window, cx| {
+        capture("folder-delete", &|window, cx| {
             open_parent_menu(window, cx)?;
             let delete = menu_row(SIDEBAR_PARENT_FOLDER, 3, 1.0);
             click(window, MouseButton::Left, delete, cx)?;
             settle(window, cx)
         })?;
-        capture("adicionar", &|window, cx| {
+        capture("folder-add", &|window, cx| {
             click(window, MouseButton::Right, FIRST_PHOTO, cx)?;
             settle(window, cx)?;
             let add = menu_row(FIRST_PHOTO, 0, 0.0);
@@ -427,31 +427,31 @@ fn main() -> Outcome<()> {
     let temp_dir = tempfile::tempdir()?;
     match arguments.as_slice() {
         [output] => capture(temp_dir.path(), output),
-        [output, "--vazia"] => {
+        [output, "--empty"] => {
             Location::temporary(temp_dir.path()).create()?;
             capture(temp_dir.path(), output)
         }
-        [output, "--amostra", sample] => {
+        [output, "--sample", sample] => {
             with_sample(sample.as_ref())?;
             capture(sample.as_ref(), output)
         }
-        [output, "--amostra", sample, "importar"] => {
+        [output, "--sample", sample, "import"] => {
             with_sample(sample.as_ref())?;
             capture_import(sample.as_ref(), output)
         }
-        [output, "--amostra", sample, "de-fora"] => {
+        [output, "--sample", sample, "left-out"] => {
             with_sample(sample.as_ref())?;
             capture_left_out(sample.as_ref(), output)
         }
-        [output, "--amostra", sample, "lixeira"] => {
+        [output, "--sample", sample, "trash"] => {
             with_sample(sample.as_ref())?;
             capture_trash(sample.as_ref(), output)
         }
-        [output, "--amostra", sample, "pastas"] => {
+        [output, "--sample", sample, "folders"] => {
             with_sample(sample.as_ref())?;
             capture_folders(sample.as_ref(), output)
         }
-        [output, "--amostra", sample, "colar"] => {
+        [output, "--sample", sample, "paste"] => {
             with_sample(sample.as_ref())?;
             capture_paste(sample.as_ref(), output)
         }
@@ -460,7 +460,7 @@ fn main() -> Outcome<()> {
             capture(temp_dir.path(), output)
         }
         _ => Err(
-            "use: foto SAIDA [FOTOS | --vazia | --amostra PASTA [importar | de-fora | lixeira | pastas | colar]]"
+            "usage: photo OUTPUT [PHOTOS | --empty | --sample FOLDER [import | left-out | trash | folders | paste]]"
                 .into(),
         ),
     }

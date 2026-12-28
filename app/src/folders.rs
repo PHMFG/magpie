@@ -73,7 +73,7 @@ impl FolderTree {
 
     pub fn name_with_parent(&self, row: &FolderRow) -> String {
         match row.parent.and_then(|parent| self.find(parent)) {
-            Some(parent) => format!("{}, em {}", row.name, parent.name),
+            Some(parent) => format!("{}, in {}", row.name, parent.name),
             None => row.name.clone(),
         }
     }
@@ -363,13 +363,13 @@ mod tests {
 
     fn bytes_on_disk(folder: &Path) -> u64 {
         std::fs::read_dir(folder)
-            .expect("a pasta existe")
+            .expect("the folder exists")
             .map(|entry| {
-                let path = entry.expect("a pasta é legível").path();
+                let path = entry.expect("the folder can be read").path();
                 if path.is_dir() {
                     bytes_on_disk(&path)
                 } else {
-                    path.metadata().expect("o arquivo existe").len()
+                    path.metadata().expect("the file exists").len()
                 }
             })
             .sum()
@@ -382,9 +382,9 @@ mod tests {
 
     impl Workbench {
         fn new() -> Self {
-            let place = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-            let library = Library::open_or_create(place.path().join("biblioteca"), author())
-                .expect("a pasta é nova");
+            let place = tempfile::tempdir().expect("the temporary folder accepts writes");
+            let library = Library::open_or_create(place.path().join("library"), author())
+                .expect("the folder is new");
             Self {
                 temp_dir: place,
                 library,
@@ -396,11 +396,8 @@ mod tests {
                 .iter()
                 .map(|name| {
                     let file = self.temp_dir.path().join(name);
-                    std::fs::write(&file, name).expect("a pasta aceita escrita");
-                    self.library
-                        .add(&file)
-                        .expect("o arquivo é guardado")
-                        .item()
+                    std::fs::write(&file, name).expect("the folder accepts writes");
+                    self.library.add(&file).expect("the file is added").item()
                 })
                 .collect()
         }
@@ -408,28 +405,30 @@ mod tests {
         fn create_folder(&mut self, name: &str, parent: Option<FolderId>) -> FolderId {
             self.library
                 .create_folder(name, parent)
-                .expect("a pasta é criada")
+                .expect("the folder is created")
         }
 
         fn put(&mut self, items: &[ItemId], folder: FolderId) {
             self.library
                 .add_to_folder(items, folder)
-                .expect("os itens entram na pasta");
+                .expect("the items go into the folder");
         }
 
         fn count_in(&self, place: Place) -> usize {
-            self.counts().of_place(place).expect("o lugar tem contagem")
+            self.counts()
+                .of_place(place)
+                .expect("the place has a count")
         }
 
         fn counts(&self) -> Counts {
-            Counts::read(self.library.folder()).expect("a biblioteca responde")
+            Counts::read(self.library.folder()).expect("the library answers")
         }
 
         fn folders_of(&self, item: ItemId) -> Vec<FolderId> {
             self.library
                 .reader()
                 .and_then(|reader| reader.details(item))
-                .expect("o item existe")
+                .expect("the item exists")
                 .folders
         }
 
@@ -437,7 +436,7 @@ mod tests {
             self.library
                 .reader()
                 .and_then(|reader| FolderTree::read(&reader))
-                .expect("a biblioteca responde")
+                .expect("the library answers")
                 .rows()
                 .iter()
                 .map(|row| (row.name.clone(), row.depth))
@@ -448,15 +447,15 @@ mod tests {
     #[test]
     fn an_item_in_three_folders_takes_the_space_of_one() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["pega.txt"]);
+        let items = bench.add(&["magpie.txt"]);
         let occupied = |bench: &Workbench| {
             let originals = bench.library.folder().join("originals");
             (bench.counts().bytes, bytes_on_disk(&originals))
         };
         let before = occupied(&bench);
-        for name in ["Aves", "Pretas", "Brancas"] {
+        for name in ["Birds", "Black", "White"] {
             let folder = bench.create_folder(name, None);
-            add(&mut bench.library, &items, folder).expect("o item entra na pasta");
+            add(&mut bench.library, &items, folder).expect("the item goes into the folder");
         }
         assert_eq!(bench.folders_of(items[0]).len(), 3);
         assert_eq!(bench.count_in(Place::All), 1);
@@ -466,41 +465,48 @@ mod tests {
     #[test]
     fn removing_from_one_folder_keeps_the_others() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["pega.txt"]);
+        let items = bench.add(&["magpie.txt"]);
         let (birds, black_birds) = (
-            bench.create_folder("Aves", None),
-            bench.create_folder("Pretas", None),
+            bench.create_folder("Birds", None),
+            bench.create_folder("Black", None),
         );
         bench.put(&items, birds);
         bench.put(&items, black_birds);
-        let change = remove(&mut bench.library, &items, birds).expect("o item sai da pasta");
+        let change = remove(&mut bench.library, &items, birds).expect("the item leaves the folder");
         assert_eq!(bench.folders_of(items[0]), [black_birds]);
-        change.undo(&mut bench.library).expect("o item volta");
+        change
+            .undo(&mut bench.library)
+            .expect("the item comes back");
         assert_eq!(bench.folders_of(items[0]), [birds, black_birds]);
     }
 
     #[test]
     fn removing_from_a_folder_also_removes_from_the_folders_inside_it() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["pega.txt"]);
-        let parent = bench.create_folder("Referências", None);
-        let child = bench.create_folder("Pássaros", Some(parent));
+        let items = bench.add(&["magpie.txt"]);
+        let parent = bench.create_folder("References", None);
+        let child = bench.create_folder("Songbirds", Some(parent));
         bench.put(&items, child);
-        let change = remove(&mut bench.library, &items, parent).expect("o item sai da pasta");
+        let change =
+            remove(&mut bench.library, &items, parent).expect("the item leaves the folder");
         assert_eq!(bench.count_in(Place::Folder(parent)), 0);
-        change.undo(&mut bench.library).expect("o item volta");
+        change
+            .undo(&mut bench.library)
+            .expect("the item comes back");
         assert_eq!(bench.folders_of(items[0]), [child]);
     }
 
     #[test]
     fn undo_keeps_what_was_already_in_the_folder() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["gralha.txt", "pega.txt"]);
-        let birds = bench.create_folder("Aves", None);
+        let items = bench.add(&["jay.txt", "magpie.txt"]);
+        let birds = bench.create_folder("Birds", None);
         bench.put(&items[..1], birds);
-        let change = add(&mut bench.library, &items, birds).expect("os itens entram");
+        let change = add(&mut bench.library, &items, birds).expect("the items go in");
         assert_eq!(change.changed_count(), 1);
-        change.undo(&mut bench.library).expect("só o novo sai");
+        change
+            .undo(&mut bench.library)
+            .expect("only the new one leaves");
         assert_eq!(bench.folders_of(items[0]), [birds]);
         assert!(bench.folders_of(items[1]).is_empty());
     }
@@ -508,10 +514,10 @@ mod tests {
     #[test]
     fn counts_follow_move_delete_and_undo() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["corvo.txt", "gralha.txt", "pega.txt"]);
-        let parent = bench.create_folder("Referências", None);
-        let child = bench.create_folder("Pássaros", Some(parent));
-        let other = bench.create_folder("Cartazes", None);
+        let items = bench.add(&["crow.txt", "jay.txt", "magpie.txt"]);
+        let parent = bench.create_folder("References", None);
+        let child = bench.create_folder("Songbirds", Some(parent));
+        let other = bench.create_folder("Posters", None);
         bench.put(&items[..2], child);
         bench.put(&items[2..], other);
         let count = |bench: &Workbench| {
@@ -526,28 +532,30 @@ mod tests {
         let before = [Some(0), Some(2), Some(2), Some(1)];
         assert_eq!(count(&bench), before);
         let moved = move_items(&mut bench.library, &items[..1], child, other)
-            .expect("o item muda de pasta");
+            .expect("the item changes folders");
         assert_eq!(count(&bench), [Some(0), Some(1), Some(1), Some(2)]);
-        moved.undo(&mut bench.library).expect("o item volta");
+        moved.undo(&mut bench.library).expect("the item comes back");
         assert_eq!(count(&bench), before);
         let deleted =
-            delete(&mut bench.library, parent, Destination::Library).expect("a pasta sai");
+            delete(&mut bench.library, parent, Destination::Library).expect("the folder leaves");
         assert_eq!(count(&bench), [Some(2), None, None, Some(1)]);
         assert_eq!(bench.count_in(Place::All), 3);
-        deleted.restore(&mut bench.library).expect("a pasta volta");
+        deleted
+            .restore(&mut bench.library)
+            .expect("the folder comes back");
         assert_eq!(count(&bench), before);
     }
 
     #[test]
     fn moving_into_an_inner_folder_leaves_the_item_only_there() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["corvo.txt", "pega.txt"]);
-        let parent = bench.create_folder("Referências", None);
-        let birds = bench.create_folder("Pássaros", Some(parent));
-        let posters = bench.create_folder("Cartazes", Some(parent));
+        let items = bench.add(&["crow.txt", "magpie.txt"]);
+        let parent = bench.create_folder("References", None);
+        let birds = bench.create_folder("Songbirds", Some(parent));
+        let posters = bench.create_folder("Posters", Some(parent));
         bench.put(&items[..1], parent);
         bench.put(&items[1..], posters);
-        move_items(&mut bench.library, &items, parent, birds).expect("os itens mudam de pasta");
+        move_items(&mut bench.library, &items, parent, birds).expect("the items change folders");
         assert_eq!(bench.folders_of(items[0]), [birds]);
         assert_eq!(bench.folders_of(items[1]), [birds]);
     }
@@ -555,11 +563,12 @@ mod tests {
     #[test]
     fn dropping_on_the_same_folder_changes_nothing() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["pega.txt"]);
-        let parent = bench.create_folder("Referências", None);
-        let child = bench.create_folder("Pássaros", Some(parent));
+        let items = bench.add(&["magpie.txt"]);
+        let parent = bench.create_folder("References", None);
+        let child = bench.create_folder("Songbirds", Some(parent));
         bench.put(&items, child);
-        let unchanged = move_items(&mut bench.library, &items, parent, parent).expect("nada muda");
+        let unchanged =
+            move_items(&mut bench.library, &items, parent, parent).expect("nothing changes");
         assert_eq!(unchanged.changed_count(), 0);
         assert_eq!(bench.folders_of(items[0]), [child]);
     }
@@ -567,13 +576,16 @@ mod tests {
     #[test]
     fn an_item_stays_put_if_the_destination_folder_is_gone() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["pega.txt"]);
+        let items = bench.add(&["magpie.txt"]);
         let (birds, vanished) = (
-            bench.create_folder("Aves", None),
-            bench.create_folder("Sumida", None),
+            bench.create_folder("Birds", None),
+            bench.create_folder("Gone", None),
         );
         bench.put(&items, birds);
-        bench.library.delete_folder(vanished).expect("a pasta sai");
+        bench
+            .library
+            .delete_folder(vanished)
+            .expect("the folder leaves");
         assert!(move_items(&mut bench.library, &items, birds, vanished).is_err());
         assert_eq!(bench.folders_of(items[0]), [birds]);
     }
@@ -581,17 +593,18 @@ mod tests {
     #[test]
     fn deleting_with_items_keeps_those_in_another_folder_or_a_page() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["corvo.txt", "gralha.txt", "pega.txt", "tucano.txt"]);
-        let parent = bench.create_folder("Referências", None);
-        let child = bench.create_folder("Pássaros", Some(parent));
-        let other = bench.create_folder("Cartazes", None);
+        let items = bench.add(&["crow.txt", "jay.txt", "magpie.txt", "toucan.txt"]);
+        let parent = bench.create_folder("References", None);
+        let child = bench.create_folder("Songbirds", Some(parent));
+        let other = bench.create_folder("Posters", None);
         bench.put(&items[..3], child);
         bench.put(&items[3..], parent);
         bench.put(&items[1..2], other);
-        Library::open(bench.library.folder(), Author::screen("caderno"))
-            .and_then(|mut notebook| notebook.set_usages("Aves.md", &items[2..3]))
-            .expect("o outro app avisa o uso");
-        let deleted = delete(&mut bench.library, parent, Destination::Trash).expect("a pasta sai");
+        Library::open(bench.library.folder(), Author::screen("notebook"))
+            .and_then(|mut notebook| notebook.set_usages("Birds.md", &items[2..3]))
+            .expect("the other app reports the use");
+        let deleted =
+            delete(&mut bench.library, parent, Destination::Trash).expect("the folder leaves");
         let mut expected = vec![items[0], items[3]];
         let mut trashed = deleted.trashed.clone();
         expected.sort();
@@ -601,7 +614,7 @@ mod tests {
         assert_eq!(bench.count_in(Place::All), 2);
         deleted
             .restore(&mut bench.library)
-            .expect("a pasta volta com os itens");
+            .expect("the folder comes back with the items");
         assert_eq!(bench.count_in(Place::Folder(parent)), 4);
         assert_eq!(bench.count_in(Place::Trash), 0);
     }
@@ -609,13 +622,13 @@ mod tests {
     #[test]
     fn a_removal_that_fails_midway_puts_the_item_back_where_it_was() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["corvo.txt", "pega.txt"]);
-        let from_another_library = Workbench::new().add(&["tucano.txt"]);
+        let items = bench.add(&["crow.txt", "magpie.txt"]);
+        let from_another_library = Workbench::new().add(&["toucan.txt"]);
         let (birds, black_birds) = (
-            bench.create_folder("Aves", None),
-            bench.create_folder("Pretas", None),
+            bench.create_folder("Birds", None),
+            bench.create_folder("Black", None),
         );
-        let posters = bench.create_folder("Cartazes", None);
+        let posters = bench.create_folder("Posters", None);
         bench.put(&items, birds);
         bench.put(&items, black_birds);
         let link = |folder, items: &[ItemId]| FolderLink {
@@ -638,8 +651,8 @@ mod tests {
     #[test]
     fn the_new_folder_is_dropped_if_it_cannot_be_filled() {
         let mut bench = Workbench::new();
-        let from_another_library = Workbench::new().add(&["tucano.txt"]);
-        let created = create_with(&mut bench.library, "Aves", |library, folder| {
+        let from_another_library = Workbench::new().add(&["toucan.txt"]);
+        let created = create_with(&mut bench.library, "Birds", |library, folder| {
             add(library, &from_another_library, folder)
         });
         assert!(created.is_err());
@@ -649,15 +662,15 @@ mod tests {
     #[test]
     fn the_folder_returns_and_no_item_leaves_if_trash_refuses_one() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["corvo.txt", "pega.txt"]);
-        let birds = bench.create_folder("Aves", None);
+        let items = bench.add(&["crow.txt", "magpie.txt"]);
+        let birds = bench.create_folder("Birds", None);
         bench.put(&items, birds);
         bench
             .library
             .move_to_trash(&items[1..])
-            .expect("o item vai para a lixeira");
+            .expect("the item goes to Trash");
         assert!(delete_with_items(&mut bench.library, birds, &items).is_err());
-        assert_eq!(bench.folder_names(), [("Aves".to_owned(), 0)]);
+        assert_eq!(bench.folder_names(), [("Birds".to_owned(), 0)]);
         assert_eq!(bench.count_in(Place::Folder(birds)), 1);
         assert_eq!(bench.count_in(Place::Trash), 1);
     }
@@ -665,17 +678,18 @@ mod tests {
     #[test]
     fn undo_still_puts_back_the_items_if_the_folder_already_returned() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["corvo.txt", "pega.txt"]);
-        let birds = bench.create_folder("Aves", None);
+        let items = bench.add(&["crow.txt", "magpie.txt"]);
+        let birds = bench.create_folder("Birds", None);
         bench.put(&items, birds);
-        let deleted = delete(&mut bench.library, birds, Destination::Trash).expect("a pasta sai");
+        let deleted =
+            delete(&mut bench.library, birds, Destination::Trash).expect("the folder leaves");
         bench
             .library
             .restore_folder(birds)
-            .expect("a pasta volta por outro caminho");
+            .expect("the folder comes back another way");
         deleted
             .restore(&mut bench.library)
-            .expect("os itens voltam");
+            .expect("the items come back");
         assert_eq!(bench.count_in(Place::Folder(birds)), 2);
         assert_eq!(bench.count_in(Place::Trash), 0);
     }
@@ -683,13 +697,13 @@ mod tests {
     #[test]
     fn the_delete_question_counts_each_item_once() {
         let mut bench = Workbench::new();
-        let items = bench.add(&["corvo.txt", "pega.txt"]);
-        let parent = bench.create_folder("Referências", None);
-        let child = bench.create_folder("Pássaros", Some(parent));
+        let items = bench.add(&["crow.txt", "magpie.txt"]);
+        let parent = bench.create_folder("References", None);
+        let child = bench.create_folder("Songbirds", Some(parent));
         bench.put(&items, parent);
         bench.put(&items[..1], child);
-        let reader = bench.library.reader().expect("a biblioteca abre");
-        let content = content_of(&reader, parent).expect("a pasta existe");
+        let reader = bench.library.reader().expect("the library opens");
+        let content = content_of(&reader, parent).expect("the folder exists");
         assert_eq!(
             content,
             FolderContent {
@@ -703,17 +717,17 @@ mod tests {
     #[test]
     fn folders_come_as_a_tree_with_each_level_in_alphabetical_order() {
         let mut bench = Workbench::new();
-        let references = bench.create_folder("Referências", None);
+        let references = bench.create_folder("References", None);
         let birds = bench.create_folder("Pássaros", Some(references));
-        bench.create_folder("Corvídeos", Some(birds));
-        bench.create_folder("Cartazes", Some(references));
-        bench.create_folder("Fontes", None);
+        bench.create_folder("Corvids", Some(birds));
+        bench.create_folder("Cards", Some(references));
+        bench.create_folder("Fonts", None);
         let expected = [
-            ("Fontes", 0),
-            ("Referências", 0),
-            ("Cartazes", 1),
+            ("Fonts", 0),
+            ("References", 0),
+            ("Cards", 1),
             ("Pássaros", 1),
-            ("Corvídeos", 2),
+            ("Corvids", 2),
         ]
         .map(|(name, depth)| (name.to_owned(), depth));
         assert_eq!(bench.folder_names(), expected);

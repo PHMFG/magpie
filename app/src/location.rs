@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn without_any_library_nothing_is_created() {
-        let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+        let folder = tempfile::tempdir().expect("the temporary folder accepts writes");
         let location = Location::temporary(folder.path());
         assert!(matches!(location.open(), Ok(None)));
         assert!(!location.new_library_path.exists());
@@ -72,23 +72,23 @@ mod tests {
 
     #[test]
     fn a_created_library_is_remembered() {
-        let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+        let folder = tempfile::tempdir().expect("the temporary folder accepts writes");
         let created = Location::temporary(folder.path())
             .create()
-            .expect("a pasta é nova");
+            .expect("the folder is new");
         let reopened = Location::temporary(folder.path())
             .open()
-            .expect("ela abre")
-            .expect("ela foi lembrada");
+            .expect("it opens")
+            .expect("it was remembered");
         assert_eq!(reopened.canonicalize().ok(), created.canonicalize().ok());
     }
 
     #[test]
     fn a_missing_library_is_not_created_again() {
-        let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+        let folder = tempfile::tempdir().expect("the temporary folder accepts writes");
         let location = Location::temporary(folder.path());
-        let created = location.create().expect("a pasta é nova");
-        std::fs::rename(&created, folder.path().join("outro lugar")).expect("a pasta muda de nome");
+        let created = location.create().expect("the folder is new");
+        std::fs::rename(&created, folder.path().join("elsewhere")).expect("the folder is renamed");
         assert!(location.open().is_err());
         assert!(!created.exists());
     }

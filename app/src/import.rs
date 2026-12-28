@@ -329,50 +329,50 @@ mod tests {
 
     impl Workbench {
         fn new() -> Self {
-            let place = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-            Library::open_or_create(place.path().join("biblioteca"), author())
-                .expect("a pasta é nova");
+            let place = tempfile::tempdir().expect("the temporary folder accepts writes");
+            Library::open_or_create(place.path().join("library"), author())
+                .expect("the folder is new");
             Self { temp_dir: place }
         }
 
         fn write_file(&self, name: &str) -> PathBuf {
             let path = self.temp_dir.path().join(name);
-            let folder = path.parent().expect("o arquivo fica em uma pasta");
-            fs::create_dir_all(folder).expect("a pasta temporária aceita escrita");
-            fs::write(&path, name).expect("a pasta temporária aceita escrita");
+            let folder = path.parent().expect("the file is in a folder");
+            fs::create_dir_all(folder).expect("the temporary folder accepts writes");
+            fs::write(&path, name).expect("the temporary folder accepts writes");
             path
         }
 
         fn library(&self) -> Library {
-            Library::open(self.temp_dir.path().join("biblioteca"), author())
-                .expect("a biblioteca abre")
+            Library::open(self.temp_dir.path().join("library"), author())
+                .expect("the library opens")
         }
 
         fn new_import(&self, sources: &[PathBuf]) -> Import {
-            Import::new(self.library(), sources, None).expect("a biblioteca responde")
+            Import::new(self.library(), sources, None).expect("the library answers")
         }
 
         fn import(&self, sources: &[PathBuf]) -> Import {
             let mut import = self.new_import(sources);
             while import.has_more() {
-                import.advance().expect("os arquivos entram");
+                import.advance().expect("the files go in");
             }
             import
         }
 
         fn reader(&self) -> Reader {
-            self.library().reader().expect("a biblioteca abre")
+            self.library().reader().expect("the library opens")
         }
 
         fn count_in(&self) -> usize {
             self.reader()
                 .count(&Query::default())
-                .expect("a biblioteca responde")
+                .expect("the library answers")
         }
 
         fn names_by_folder(&self) -> BTreeMap<String, Vec<String>> {
             let reader = self.reader();
-            let folders = reader.folders().expect("a biblioteca responde");
+            let folders = reader.folders().expect("the library answers");
             let path = |mut current| {
                 let mut parts = Vec::new();
                 while let Some(folder) = folders.iter().find(|folder| Some(folder.id) == current) {
@@ -387,9 +387,9 @@ mod tests {
                 .collect();
             let items = reader
                 .item_ids(&Query::default())
-                .expect("a biblioteca responde");
+                .expect("the library answers");
             for item in items {
-                let details = reader.details(item).expect("o item existe");
+                let details = reader.details(item).expect("the item exists");
                 let position = path(details.folders.first().copied());
                 found_files.entry(position).or_default().push(details.name);
             }
@@ -405,22 +405,22 @@ mod tests {
     #[test]
     fn a_folder_with_subfolders_keeps_its_structure() {
         let bench = Workbench::new();
-        bench.write_file("Aves/pega.txt");
-        bench.write_file("Aves/Pretas/corvo.txt");
-        bench.write_file("Aves/Pretas/Do norte/gralha.txt");
-        bench.write_file("Aves/.DS_Store");
-        fs::create_dir(bench.temp_dir.path().join("Aves/Vazia"))
-            .expect("a pasta temporária aceita escrita");
-        let loose_file = bench.write_file("solto.txt");
-        bench.import(&[bench.temp_dir.path().join("Aves"), loose_file]);
+        bench.write_file("Birds/magpie.txt");
+        bench.write_file("Birds/Black/crow.txt");
+        bench.write_file("Birds/Black/Northern/jay.txt");
+        bench.write_file("Birds/.DS_Store");
+        fs::create_dir(bench.temp_dir.path().join("Birds/Empty"))
+            .expect("the temporary folder accepts writes");
+        let loose_file = bench.write_file("loose.txt");
+        bench.import(&[bench.temp_dir.path().join("Birds"), loose_file]);
         assert_eq!(
             bench.names_by_folder(),
             BTreeMap::from([
-                (String::new(), texts(&["solto.txt"])),
-                ("Aves".to_owned(), texts(&["pega.txt"])),
-                ("Aves/Pretas".to_owned(), texts(&["corvo.txt"])),
-                ("Aves/Pretas/Do norte".to_owned(), texts(&["gralha.txt"])),
-                ("Aves/Vazia".to_owned(), Vec::new()),
+                (String::new(), texts(&["loose.txt"])),
+                ("Birds".to_owned(), texts(&["magpie.txt"])),
+                ("Birds/Black".to_owned(), texts(&["crow.txt"])),
+                ("Birds/Black/Northern".to_owned(), texts(&["jay.txt"])),
+                ("Birds/Empty".to_owned(), Vec::new()),
             ])
         );
     }
@@ -428,35 +428,35 @@ mod tests {
     #[test]
     fn an_existing_folder_in_the_same_place_receives_the_new_files() {
         let bench = Workbench::new();
-        bench.write_file("Aves/pega.txt");
-        bench.import(&[bench.temp_dir.path().join("Aves")]);
-        fs::remove_file(bench.temp_dir.path().join("Aves/pega.txt")).expect("o arquivo existe");
-        bench.write_file("Aves/corvo.txt");
-        bench.import(&[bench.temp_dir.path().join("Aves")]);
+        bench.write_file("Birds/magpie.txt");
+        bench.import(&[bench.temp_dir.path().join("Birds")]);
+        fs::remove_file(bench.temp_dir.path().join("Birds/magpie.txt")).expect("the file exists");
+        bench.write_file("Birds/crow.txt");
+        bench.import(&[bench.temp_dir.path().join("Birds")]);
         assert_eq!(
             bench.names_by_folder(),
-            BTreeMap::from([("Aves".to_owned(), texts(&["corvo.txt", "pega.txt"]))])
+            BTreeMap::from([("Birds".to_owned(), texts(&["crow.txt", "magpie.txt"]))])
         );
     }
 
     #[test]
     fn with_a_destination_everything_goes_inside_it() {
         let bench = Workbench::new();
-        let loose_file = bench.write_file("solto.txt");
-        bench.write_file("Aves/pega.txt");
+        let loose_file = bench.write_file("loose.txt");
+        bench.write_file("Birds/magpie.txt");
         let destination = bench
             .library()
-            .create_folder("Viagem", None)
-            .expect("a pasta é criada");
-        let sources = [loose_file, bench.temp_dir.path().join("Aves")];
-        let mut import = Import::new(bench.library(), &sources, Some(destination))
-            .expect("a biblioteca responde");
-        import.advance().expect("os arquivos entram");
+            .create_folder("Trip", None)
+            .expect("the folder is created");
+        let sources = [loose_file, bench.temp_dir.path().join("Birds")];
+        let mut import =
+            Import::new(bench.library(), &sources, Some(destination)).expect("the library answers");
+        import.advance().expect("the files go in");
         assert_eq!(
             bench.names_by_folder(),
             BTreeMap::from([
-                ("Viagem".to_owned(), texts(&["solto.txt"])),
-                ("Viagem/Aves".to_owned(), texts(&["pega.txt"])),
+                ("Trip".to_owned(), texts(&["loose.txt"])),
+                ("Trip/Birds".to_owned(), texts(&["magpie.txt"])),
             ])
         );
     }
@@ -469,7 +469,7 @@ mod tests {
             .map(|number| bench.write_file(&format!("{number}.txt")))
             .collect();
         let mut import = bench.new_import(&sources);
-        import.advance().expect("os arquivos entram");
+        import.advance().expect("the files go in");
         assert_eq!(import.done_count(), FILES_PER_STEP);
         assert!(import.has_more());
         drop(import);
@@ -479,25 +479,27 @@ mod tests {
     #[test]
     fn deleting_the_source_afterwards_does_not_affect_the_item() {
         let bench = Workbench::new();
-        let source = bench.write_file("pega.txt");
+        let source = bench.write_file("magpie.txt");
         bench.import(std::slice::from_ref(&source));
-        fs::remove_file(&source).expect("o original continua no lugar dele");
+        fs::remove_file(&source).expect("the original stays where it was");
         let reader = bench.reader();
         let items = reader
             .item_ids(&Query::default())
-            .expect("a biblioteca responde");
-        let added = reader.original_path(items[0]).expect("o item tem original");
+            .expect("the library answers");
+        let added = reader
+            .original_path(items[0])
+            .expect("the item has an original");
         assert_eq!(
-            fs::read(added).expect("a cópia continua na biblioteca"),
-            b"pega.txt"
+            fs::read(added).expect("the copy stays in the library"),
+            b"magpie.txt"
         );
     }
 
     #[test]
     fn what_does_not_open_becomes_a_failure_and_the_rest_is_added() {
         let bench = Workbench::new();
-        let missing = bench.temp_dir.path().join("sumiu.txt");
-        let sources = [missing.clone(), bench.write_file("pega.txt")];
+        let missing = bench.temp_dir.path().join("gone.txt");
+        let sources = [missing.clone(), bench.write_file("magpie.txt")];
         let import = bench.import(&sources);
         assert_eq!(import.total(), 2);
         assert_eq!(import.added(), 1);
@@ -512,15 +514,15 @@ mod tests {
     #[test]
     fn a_folder_without_permission_is_reported_as_a_folder() {
         let bench = Workbench::new();
-        bench.write_file("Aves/pega.txt");
-        bench.write_file("Aves/Fechada/corvo.txt");
-        let closed_folder = bench.temp_dir.path().join("Aves/Fechada");
+        bench.write_file("Birds/magpie.txt");
+        bench.write_file("Birds/Closed/crow.txt");
+        let closed_folder = bench.temp_dir.path().join("Birds/Closed");
         let set_mode = |mode| {
             fs::set_permissions(&closed_folder, fs::Permissions::from_mode(mode))
-                .expect("a pasta é deste usuário");
+                .expect("the folder belongs to this user");
         };
         set_mode(0o000);
-        let import = bench.import(&[bench.temp_dir.path().join("Aves")]);
+        let import = bench.import(&[bench.temp_dir.path().join("Birds")]);
         set_mode(0o755);
         assert_eq!(import.added(), 1);
         let left_out = import.into_left_out();
@@ -534,31 +536,31 @@ mod tests {
         let bench = Workbench::new();
         let destination = bench
             .library()
-            .create_folder("Viagem", None)
-            .expect("a pasta é criada");
-        let mut sources = vec![bench.temp_dir.path().join("sumiu.txt")];
+            .create_folder("Trip", None)
+            .expect("the folder is created");
+        let mut sources = vec![bench.temp_dir.path().join("gone.txt")];
         sources.extend(
             (0..FILES_PER_STEP * 3).map(|number| bench.write_file(&format!("{number}.txt"))),
         );
-        let mut import = Import::new(bench.library(), &sources, Some(destination))
-            .expect("a biblioteca responde");
-        import.advance().expect("os arquivos entram");
+        let mut import =
+            Import::new(bench.library(), &sources, Some(destination)).expect("the library answers");
+        import.advance().expect("the files go in");
         bench
             .library()
             .delete_folder(destination)
-            .expect("a pasta existe");
+            .expect("the folder exists");
         assert!(import.advance().is_err());
         assert_eq!(import.added(), bench.count_in());
         assert_eq!(import.added() + import.left_out_count(), import.total());
         let mut expected = sources.split_off(FILES_PER_STEP * 2 + 1);
-        expected.insert(0, bench.temp_dir.path().join("sumiu.txt"));
+        expected.insert(0, bench.temp_dir.path().join("gone.txt"));
         assert_eq!(paths(import.into_left_out()), expected);
     }
 
     #[test]
     fn the_file_that_filled_the_disk_is_listed_too() {
         let bench = Workbench::new();
-        let sources = [bench.write_file("pega.txt"), bench.write_file("corvo.txt")];
+        let sources = [bench.write_file("magpie.txt"), bench.write_file("crow.txt")];
         let mut import = bench.new_import(&sources);
         let step = import.pending.by_ref().collect();
         let full = || Err(Error::DiskFull { missing: 1 });
@@ -576,7 +578,7 @@ mod tests {
     #[test]
     fn the_library_is_not_added_to_itself() {
         let bench = Workbench::new();
-        bench.import(&[bench.write_file("pega.txt")]);
+        bench.import(&[bench.write_file("magpie.txt")]);
         bench.import(&[bench.temp_dir.path().to_owned()]);
         assert_eq!(bench.count_in(), 2);
     }
@@ -584,8 +586,8 @@ mod tests {
     #[test]
     fn a_hidden_file_is_added_only_when_chosen() {
         let bench = Workbench::new();
-        let hidden_file = bench.write_file("Aves/.anotado.txt");
-        let birds = bench.temp_dir.path().join("Aves");
+        let hidden_file = bench.write_file("Birds/.noted.txt");
+        let birds = bench.temp_dir.path().join("Birds");
         assert_eq!(bench.import(&[birds]).total(), 0);
         assert_eq!(bench.import(&[hidden_file]).total(), 1);
     }
@@ -593,16 +595,16 @@ mod tests {
     #[test]
     fn a_folder_symlink_does_not_make_the_scan_loop() {
         let bench = Workbench::new();
-        bench.write_file("Aves/pega.txt");
-        let birds = bench.temp_dir.path().join("Aves");
-        std::os::unix::fs::symlink(&birds, birds.join("de novo")).expect("o atalho é criado");
+        bench.write_file("Birds/magpie.txt");
+        let birds = bench.temp_dir.path().join("Birds");
+        std::os::unix::fs::symlink(&birds, birds.join("again")).expect("the link is created");
         assert_eq!(bench.import(&[birds]).total(), 1);
     }
 
     #[test]
     fn without_a_folder_the_new_item_goes_to_the_inbox() {
         let bench = Workbench::new();
-        bench.import(&[bench.write_file("pega.txt")]);
+        bench.import(&[bench.write_file("magpie.txt")]);
         let unfiled = Query::default().with(Rule::Unfiled);
         assert_eq!(bench.reader().count(&unfiled).ok(), Some(1));
     }

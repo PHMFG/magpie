@@ -8,7 +8,7 @@ use gpui::{
     KeyDownEvent, ParentElement, Render, Role, StatefulInteractiveElement, Styled,
     UniformListScrollHandle, Window, div, point, prelude::FluentBuilder, px, uniform_list,
 };
-use rookery::cli::{pluralize, format_number};
+use rookery::cli::{format_number, pluralize};
 use rookery::store::Error;
 use rookery::tokens::{height, radius, space, stroke, text};
 use rookery::ui::{Dialog, DialogAnswer, Label, Notice, ScrollBar, ThemeExt, to_hsla};
@@ -16,9 +16,9 @@ use rookery::ui::{Dialog, DialogAnswer, Label, Notice, ScrollBar, ThemeExt, to_h
 use super::Screen;
 use crate::import::{Import, LeftOut, Reason};
 
-const QUESTION: &str = "Copiar a lista do que ficou de fora?";
-const COPY: &str = "Copiar a lista";
-const SHOW_WHICH: &str = "Ver quais";
+const QUESTION: &str = "Copy the list of what was left out?";
+const COPY: &str = "Copy list";
+const SHOW_WHICH: &str = "Show them";
 const ROW_HEIGHT: f32 = height::CONTROL_LARGE + space::S8;
 const VISIBLE_ROWS: u8 = 6;
 
@@ -39,12 +39,12 @@ impl Report {
     }
 
     fn message(&self) -> String {
-        let count = pluralize(self.left_out.len(), "ficou de fora", "ficaram de fora");
+        let count = pluralize(self.left_out.len(), "was left out", "were left out");
         let reason = match &self.end {
             ImportEnd::Blocked(error) => format!(": {error}"),
             ImportEnd::Completed | ImportEnd::Canceled => String::new(),
         };
-        format!("{count}{reason}. O Magpie não mexeu nos originais.")
+        format!("{count}{reason}. Magpie did not touch the originals.")
     }
 
     fn clipboard_text(&self) -> String {
@@ -103,21 +103,21 @@ impl Render for LeftOutList {
         let handle = self.scroll.0.borrow().base_handle.clone();
         let ring = to_hsla(cx.theme().border.strong);
         let rows = uniform_list(
-            "linhas",
+            "rows",
             count,
             cx.processor(|list, range, _, cx| list.rows(range, cx)),
         );
         let shows_ring = self.focus.is_focused(window) && window.last_input_was_keyboard();
         div()
-            .id("de-fora")
+            .id("left-out")
             .role(Role::List)
-            .aria_label("O que ficou de fora")
+            .aria_label("What was left out")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::handle_key))
             .relative()
             .h(px(f32::from(visible) * ROW_HEIGHT))
             .child(rows.track_scroll(&self.scroll).size_full())
-            .child(ScrollBar::from_handle("rolagem", &handle))
+            .child(ScrollBar::from_handle("scroll", &handle))
             .when(shows_ring, |list| {
                 list.child(
                     div()
@@ -193,10 +193,10 @@ impl Screen {
             move |screen, answer, window, cx| match answer {
                 DialogAnswer::Confirmed => {
                     cx.write_to_clipboard(ClipboardItem::new_string(report.clipboard_text()));
-                    screen.show_notice(Notice::new("Lista copiada."), window, cx);
+                    screen.show_notice(Notice::new("List copied."), window, cx);
                 }
                 DialogAnswer::Canceled => {
-                    let notice = Notice::new("A lista continua no menu Arquivo.");
+                    let notice = Notice::new("The list is still in the File menu.");
                     screen.offer_list(notice, window, cx);
                 }
             },
@@ -238,21 +238,21 @@ fn row(index: usize, left_out: &LeftOut, end: &ImportEnd, cx: &App) -> impl Into
                 .child(Label::new(name, text::BODY_MEDIUM).truncated_middle())
                 .child(
                     Label::new(folder, text::LABEL_SMALL)
-                        .id("pasta")
+                        .id("folder")
                         .color(colors.weak)
                         .truncated(),
                 ),
         )
         .child(
             Label::new(describe_reason(left_out, end), text::LABEL_SMALL)
-                .id("motivo")
+                .id("reason")
                 .color(colors.medium)
                 .truncated(),
         )
 }
 
 fn summary(import: &Import, end: &ImportEnd, position: Option<&str>) -> Notice {
-    let added = pluralize(import.added(), "arquivo guardado", "arquivos guardados");
+    let added = pluralize(import.added(), "file added", "files added");
     let added = match position {
         Some(position) => format!("{added} {position}"),
         None => added,
@@ -260,19 +260,19 @@ fn summary(import: &Import, end: &ImportEnd, position: Option<&str>) -> Notice {
     let left_out = format_number(import.left_out_count());
     match (end, import.failures()) {
         (ImportEnd::Blocked(error), _) => Notice::error(format!(
-            "{added} antes de parar, {left_out} de fora: {error}"
+            "{added} before stopping, {left_out} left out: {error}"
         )),
-        (ImportEnd::Canceled, _) => Notice::new(format!("Cancelado. {added}, {left_out} de fora.")),
+        (ImportEnd::Canceled, _) => Notice::new(format!("Canceled. {added}, {left_out} left out.")),
         (ImportEnd::Completed, []) if import.total() == 0 => {
-            Notice::new("Não havia arquivos para guardar.")
+            Notice::new("There were no files to add.")
         }
         (ImportEnd::Completed, []) => Notice::new(format!("{added}.")),
         (ImportEnd::Completed, [failure]) => Notice::error(format!(
-            "{added}. {} ficou de fora: {}",
+            "{added}. {} was left out: {}",
             file_name_of(&failure.path),
             describe_reason(failure, end)
         )),
-        (ImportEnd::Completed, _) => Notice::error(format!("{added}, {left_out} de fora.")),
+        (ImportEnd::Completed, _) => Notice::error(format!("{added}, {left_out} left out.")),
     }
 }
 
@@ -286,22 +286,24 @@ fn file_name_of(path: &Path) -> String {
 fn describe_reason(left_out: &LeftOut, end: &ImportEnd) -> String {
     match (&left_out.reason, end) {
         (Reason::NotReached, ImportEnd::Blocked(error)) => {
-            format!("Não entrou: {}.", error.what_happened())
+            format!("Not added: {}.", error.what_happened())
         }
         (Reason::NotReached, ImportEnd::Canceled) => {
-            "Não entrou: a importação foi cancelada.".to_owned()
+            "Not added: the import was canceled.".to_owned()
         }
         (Reason::NotReached, ImportEnd::Completed) => {
-            "Não entrou: a importação parou antes.".to_owned()
+            "Not added: the import stopped earlier.".to_owned()
         }
-        (Reason::UnreadableFolder, _) => "Não deu para abrir a pasta. Nada dela entrou.".to_owned(),
+        (Reason::UnreadableFolder, _) => {
+            "Could not open the folder. Nothing in it was added.".to_owned()
+        }
         (Reason::Failed(Error::File { path, cause }), _) if *path == left_out.path => {
             match cause.kind() {
-                ErrorKind::NotFound => "Não está mais nesse lugar.".to_owned(),
-                ErrorKind::PermissionDenied => "Sem permissão para ler.".to_owned(),
-                _ => format!("Não deu para ler: {cause}."),
+                ErrorKind::NotFound => "It is no longer there.".to_owned(),
+                ErrorKind::PermissionDenied => "No permission to read it.".to_owned(),
+                _ => format!("Could not read it: {cause}."),
             }
         }
-        (Reason::Failed(error), _) => format!("Não deu para guardar: {}.", error.what_happened()),
+        (Reason::Failed(error), _) => format!("Could not add it: {}.", error.what_happened()),
     }
 }

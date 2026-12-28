@@ -134,21 +134,21 @@ mod tests {
 
     #[test]
     fn losing_one_item_is_not_the_same_as_losing_another() {
-        let place = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-        let mut library = Library::open_or_create(place.path().join("biblioteca"), author())
-            .expect("a pasta é nova");
-        for name in ["corvo", "gralha", "pega"] {
+        let place = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let mut library = Library::open_or_create(place.path().join("library"), author())
+            .expect("the folder is new");
+        for name in ["crow", "jay", "magpie"] {
             let file = place.path().join(name);
-            std::fs::write(&file, name).expect("a pasta temporária aceita escrita");
-            library.add(&file).expect("o arquivo é guardado");
+            std::fs::write(&file, name).expect("the temporary folder accepts writes");
+            library.add(&file).expect("the file is added");
         }
         let all = library
             .reader()
             .and_then(|reader| reader.find(&Query::default()))
-            .expect("a biblioteca responde");
+            .expect("the library answers");
         let list = |chosen: &[usize]| {
             let entries = chosen.iter().map(|position| all[*position]).collect();
-            let reader = library.reader().expect("a biblioteca abre");
+            let reader = library.reader().expect("the library opens");
             ItemList::new(entries, Arc::<CaptionCache>::default(), reader)
         };
         let leaving = |chosen: &[usize]| -> HashSet<_> {

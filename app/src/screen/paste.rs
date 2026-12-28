@@ -11,7 +11,7 @@ impl Screen {
         match cx.read_from_clipboard().and_then(clipboard_arrival) {
             Some(arrival) => self.receive(arrival, self.place.folder_id(), window, cx),
             None => {
-                let notice = Notice::new("Não há imagem nem arquivo para colar.");
+                let notice = Notice::new("There is no image or file to paste.");
                 self.show_notice(notice, window, cx);
             }
         }
@@ -28,7 +28,7 @@ impl Screen {
             window,
             cx,
             move |library| add_image(library, &image, destination),
-            |screen, _, window, cx| screen.show_notice(Notice::new("Imagem guardada."), window, cx),
+            |screen, _, window, cx| screen.show_notice(Notice::new("Image added."), window, cx),
         );
     }
 }

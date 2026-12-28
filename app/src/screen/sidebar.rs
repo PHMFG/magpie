@@ -18,18 +18,18 @@ use crate::snapshot::{Counts, Snapshot};
 
 pub fn plate(cx: &mut Context<Screen>) -> Plate {
     Plate::new(APP).action(
-        IconButton::new("barra", Icon::Sidebar, "Esconder a barra")
+        IconButton::new("sidebar", Icon::Sidebar, "Hide sidebar")
             .on(Host::Plate)
             .on_click(cx.listener(|screen, _, window, cx| screen.toggle_sidebar(window, cx))),
     )
 }
 
 const PLACES: [(Place, Icon, &str); 5] = [
-    (Place::All, Icon::Library, "Tudo"),
-    (Place::Inbox, Icon::Inbox, "Entrada"),
-    (Place::Recent, Icon::Recent, "Recentes"),
-    (Place::Untagged, Icon::Tag, "Sem etiqueta"),
-    (Place::Trash, Icon::Trash, "Lixeira"),
+    (Place::All, Icon::Library, "All"),
+    (Place::Inbox, Icon::Inbox, "Inbox"),
+    (Place::Recent, Icon::Recent, "Recent"),
+    (Place::Untagged, Icon::Tag, "Untagged"),
+    (Place::Trash, Icon::Trash, "Trash"),
 ];
 
 pub fn fill(
@@ -101,7 +101,7 @@ pub fn fill(
 }
 
 fn folders_title(cx: &mut Context<Screen>) -> impl IntoElement + use<> {
-    let create = IconButton::new("nova-pasta", Icon::Plus, "Nova pasta")
+    let create = IconButton::new("new-folder", Icon::Plus, "New folder")
         .shortcut("⇧⌘N")
         .on(Host::Chrome)
         .on_click(cx.listener(|screen, _, window, cx| screen.create_folder(window, cx)));
@@ -110,7 +110,7 @@ fn folders_title(cx: &mut Context<Screen>) -> impl IntoElement + use<> {
         .items_center()
         .justify_between()
         .pt(px(space::S8))
-        .child(GroupTitle::new("Pastas").on(Host::Chrome))
+        .child(GroupTitle::new("Folders").on(Host::Chrome))
         .child(create)
 }
 
@@ -120,6 +120,6 @@ fn footer(bytes: u64, cx: &mut Context<Screen>) -> impl IntoElement + use<> {
         .flex()
         .flex_col()
         .px(px(space::S8))
-        .child(Label::new("Tudo neste Mac", text::LABEL_MEDIUM).color(chrome.text))
+        .child(Label::new("Everything on this Mac", text::LABEL_MEDIUM).color(chrome.text))
         .child(Label::new(format_bytes(bytes), text::LABEL_SMALL).color(chrome.text_medium))
 }

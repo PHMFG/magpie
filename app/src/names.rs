@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn only_the_format_extension_leaves_the_name() {
-        assert_eq!(without_extension("gato.PNG", "png"), "gato");
+        assert_eq!(without_extension("cat.PNG", "png"), "cat");
         assert_eq!(without_extension("relatório v1.2", "pdf"), "relatório v1.2");
         assert_eq!(without_extension(".png", "png"), ".png");
         assert_eq!(without_extension("foto.final.jpg", "jpg"), "foto.final");

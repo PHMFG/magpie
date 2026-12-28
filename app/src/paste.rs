@@ -53,39 +53,39 @@ mod tests {
 
     #[test]
     fn a_pasted_image_stays_in_the_open_folder_with_the_same_bytes() {
-        let place = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-        let mut library = Library::open_or_create(place.path().join("biblioteca"), author())
-            .expect("a pasta é nova");
+        let place = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let mut library = Library::open_or_create(place.path().join("library"), author())
+            .expect("the folder is new");
         let folder = library
-            .create_folder("Aves", None)
-            .expect("a pasta é criada");
+            .create_folder("Birds", None)
+            .expect("the folder is created");
         let image = PastedImage {
-            bytes: b"uma imagem".to_vec(),
+            bytes: b"an image".to_vec(),
             ..IMAGE
         };
-        let item = add_image(&mut library, &image, Some(folder)).expect("a imagem entra");
+        let item = add_image(&mut library, &image, Some(folder)).expect("the image goes in");
         let details = library
             .reader()
             .and_then(|reader| reader.details(item))
-            .expect("o item existe");
+            .expect("the item exists");
         assert_eq!(details.folders, [folder]);
         assert!(details.name.starts_with("Imagem colada 20"));
         assert_eq!(details.format, "png");
         assert_eq!(
-            std::fs::read(details.original).expect("o original abre"),
-            b"uma imagem"
+            std::fs::read(details.original).expect("the original opens"),
+            b"an image"
         );
     }
 
     #[test]
     fn a_missing_folder_does_not_lose_the_image() {
-        let place = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-        let mut library = Library::open_or_create(place.path().join("biblioteca"), author())
-            .expect("a pasta é nova");
+        let place = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let mut library = Library::open_or_create(place.path().join("library"), author())
+            .expect("the folder is new");
         let folder = library
-            .create_folder("Aves", None)
+            .create_folder("Birds", None)
             .and_then(|folder| library.delete_folder(folder).map(|()| folder))
-            .expect("a pasta nasce e some");
+            .expect("the folder is created and removed");
         let result = add_image(&mut library, &IMAGE, Some(folder));
         assert!(matches!(result, Err(Error::FolderNotFound)));
         let count = library.reader().and_then(|reader| reader.total());

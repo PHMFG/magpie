@@ -8,9 +8,9 @@ use super::moved::MovedItems;
 use crate::place::Place;
 use crate::trash::{TrashOutcome, Usage, put_back_remaining, trash_if_unused};
 
-pub const MOVE_TO_TRASH: &str = "Mover para a lixeira";
-pub const PUT_BACK: &str = "Trazer de volta";
-const NOTHING_SELECTED: &str = "Escolha um item antes.";
+pub const MOVE_TO_TRASH: &str = "Move to Trash";
+pub const PUT_BACK: &str = "Put back";
+const NOTHING_SELECTED: &str = "Select an item first.";
 
 impl Screen {
     pub(super) fn trash_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -34,7 +34,7 @@ impl Screen {
     }
 
     pub(super) fn refuse_in_trash(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let notice = Notice::new("A lixeira só recebe itens da biblioteca.");
+        let notice = Notice::new("Trash only takes items from the library.");
         self.show_notice(notice, window, cx);
     }
 
@@ -45,7 +45,7 @@ impl Screen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let question = format!("Mover {} para a lixeira?", moved.count_label());
+        let question = format!("Move {} to Trash?", moved.count_label());
         let message = describe_usage(moved.items.len(), usage);
         self.ask(
             |cx| Dialog::new(question, message, MOVE_TO_TRASH, cx),
@@ -71,7 +71,7 @@ impl Screen {
     }
 
     fn offer_trash_undo(&mut self, moved: MovedItems, window: &mut Window, cx: &mut Context<Self>) {
-        let message = format!("{} na lixeira.", moved.count_label());
+        let message = format!("{} in Trash.", moved.count_label());
         self.leaving = moved.sequences;
         let items = moved.items;
         let undo = on_screen(cx, move |screen, window, cx| {
@@ -83,7 +83,7 @@ impl Screen {
                 |_, (), _, _| {},
             );
         });
-        self.show_notice(Notice::new(message).offer("Desfazer", undo), window, cx);
+        self.show_notice(Notice::new(message).offer("Undo", undo), window, cx);
     }
 
     pub(super) fn put_back_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -100,7 +100,7 @@ impl Screen {
                 Ok(moved)
             },
             |screen, moved, window, cx| {
-                let message = format!("{} de volta.", moved.count_label());
+                let message = format!("{} put back.", moved.count_label());
                 screen.leaving = moved.sequences;
                 screen.show_notice(Notice::new(message), window, cx);
             },
@@ -109,18 +109,18 @@ impl Screen {
 }
 
 fn describe_usage(moved: usize, usage: Usage) -> String {
-    let pages = pluralize(usage.pages, "página", "páginas");
+    let pages = pluralize(usage.pages, "page", "pages");
     let position = match (moved, usage.items) {
-        (1, _) => format!("Ele aparece em {pages}."),
-        (_, 1) => format!("Um deles aparece em {pages}."),
-        (all, used) if all == used => format!("Eles aparecem em {pages}."),
-        (_, used) => format!("{used} deles aparecem em {pages}."),
+        (1, _) => format!("It appears on {pages}."),
+        (_, 1) => format!("One of them appears on {pages}."),
+        (all, used) if all == used => format!("They appear on {pages}."),
+        (_, used) => format!("{used} of them appear on {pages}."),
     };
-    format!("{position} A lixeira não tira nada das páginas.")
+    format!("{position} Moving to Trash removes nothing from pages.")
 }
 
 pub fn trash_button(selected: usize, cx: &mut Context<Screen>) -> IconButton {
-    let button = IconButton::new("lixeira", Icon::Trash, MOVE_TO_TRASH).shortcut("⌫");
+    let button = IconButton::new("trash", Icon::Trash, MOVE_TO_TRASH).shortcut("⌫");
     if selected == 0 {
         button.disabled(NOTHING_SELECTED)
     } else {
@@ -129,7 +129,7 @@ pub fn trash_button(selected: usize, cx: &mut Context<Screen>) -> IconButton {
 }
 
 pub fn put_back_button(selected: usize, cx: &mut Context<Screen>) -> Button {
-    let button = Button::new("trazer", PUT_BACK)
+    let button = Button::new("put-back", PUT_BACK)
         .emphasis(Emphasis::Primary)
         .icon(Icon::Undo);
     if selected == 0 {
@@ -142,7 +142,7 @@ pub fn put_back_button(selected: usize, cx: &mut Context<Screen>) -> Button {
 pub fn empty_state() -> impl IntoElement {
     EmptyState::new(
         Icon::Trash,
-        "Lixeira vazia",
-        "O que você excluir fica aqui por 30 dias.",
+        "Trash is empty",
+        "What you delete stays here for 30 days.",
     )
 }

@@ -97,12 +97,7 @@ fn reject_comments(root: &Path) -> TaskResult<()> {
     for file in &files {
         for comment in comments(&fs::read_to_string(file)?) {
             total += 1;
-            eprintln!(
-                "{}:{}: {}",
-                file.display(),
-                comment.line,
-                comment.text
-            );
+            eprintln!("{}:{}: {}", file.display(), comment.line, comment.text);
         }
     }
     if total == 0 {
@@ -158,8 +153,7 @@ fn comments(code: &str) -> Vec<Comment> {
 }
 
 fn to_the_end_of_the_line(rest: &[u8]) -> usize {
-    rest
-        .iter()
+    rest.iter()
         .position(|byte| *byte == b'\n')
         .unwrap_or(rest.len())
 }

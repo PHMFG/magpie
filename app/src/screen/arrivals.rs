@@ -52,7 +52,7 @@ impl Screen {
             files: true,
             directories: true,
             multiple: true,
-            prompt: Some("Guardar".into()),
+            prompt: Some("Add".into()),
         });
         cx.spawn_in(window, async move |screen, cx| {
             let Ok(Ok(Some(sources))) = choice.await else {
@@ -93,7 +93,7 @@ impl Screen {
                 Arrival::Image(image) => self.add_pasted(image, destination, window, cx),
             },
             (None, ScreenState::Stopped(_)) => {
-                let notice = Notice::error("Abra a biblioteca antes de guardar arquivos.");
+                let notice = Notice::error("Open a library before adding files.");
                 self.show_notice(notice, window, cx);
             }
             (None, ScreenState::FirstRun) => {
@@ -146,13 +146,13 @@ impl Screen {
     ) -> ImportState {
         let (done_count, total) = (import.done_count(), import.total());
         let message = format!(
-            "Guardando {} de {}",
+            "Adding {} of {}",
             format_number(done_count),
             format_number(total)
         );
         let screen = cx.weak_entity();
         let notice = Notice::progress(message, fraction(done_count, total)).offer(
-            "Cancelar",
+            "Cancel",
             move |window, cx| {
                 let _screen_closed = screen.update(cx, |screen, cx| screen.cancel(window, cx));
             },
@@ -165,7 +165,7 @@ impl Screen {
 
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.import_state = ImportState::Stopping;
-        self.show_progress_notice(Notice::new("Parando de guardar."), window, cx);
+        self.show_progress_notice(Notice::new("Stopping the import."), window, cx);
     }
 
     fn settle_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -232,7 +232,7 @@ impl Screen {
 
     pub(super) fn drop_area(&self, cx: &mut Context<Self>) -> DropArea {
         let destination = self.place.folder_id();
-        DropArea::new("soltar", "Soltar arquivos").on_drop(cx.listener(
+        DropArea::new("drop", "Drop files").on_drop(cx.listener(
             move |screen, paths: &[PathBuf], window, cx| {
                 screen.bring_in(paths.to_vec(), destination, window, cx);
             },
@@ -295,14 +295,14 @@ async fn run_import(
 }
 
 pub fn import_button(cx: &mut Context<Screen>) -> Button {
-    Button::new("importar", "Importar")
+    Button::new("import", "Import")
         .emphasis(Emphasis::Primary)
         .icon(Icon::Import)
         .on_click(cx.listener(|screen, _, window, cx| screen.choose_files(window, cx)))
 }
 
 pub fn import_icon_button(cx: &mut Context<Screen>) -> IconButton {
-    IconButton::new("importar", Icon::Import, "Importar")
+    IconButton::new("import", Icon::Import, "Import")
         .shortcut("⇧⌘I")
         .on_click(cx.listener(|screen, _, window, cx| screen.choose_files(window, cx)))
 }
@@ -310,11 +310,11 @@ pub fn import_icon_button(cx: &mut Context<Screen>) -> IconButton {
 pub fn invitation(cx: &mut Context<Screen>) -> impl IntoElement + use<> {
     EmptyState::new(
         Icon::Import,
-        "Nada aqui ainda",
-        "Solte arquivos ou pastas na janela.",
+        "Nothing here yet",
+        "Drop files or folders on the window.",
     )
     .action(
-        Button::new("escolher", "Escolher arquivos")
+        Button::new("choose", "Choose files")
             .on_click(cx.listener(|screen, _, window, cx| screen.choose_files(window, cx))),
     )
 }

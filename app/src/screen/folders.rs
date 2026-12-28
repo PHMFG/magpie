@@ -22,18 +22,18 @@ use crate::folders::{
 use crate::import::Import;
 use crate::place::Place;
 
-const NEW_FOLDER: &str = "Nova pasta";
-const NO_PARENT: &str = "Fora das outras pastas";
+const NEW_FOLDER: &str = "New folder";
+const NO_PARENT: &str = "Outside other folders";
 const DESTINATIONS: [(Destination, &str, &str); 2] = [
     (
         Destination::Library,
-        "Manter na biblioteca",
-        "Os itens continuam em Tudo e nas outras pastas.",
+        "Keep in library",
+        "The items stay in All and in other folders.",
     ),
     (
         Destination::Trash,
-        "Mover para a lixeira",
-        "Ficam os que estão em outra pasta ou em uma página.",
+        "Move to Trash",
+        "Items in another folder or on a page stay.",
     ),
 ];
 
@@ -84,7 +84,7 @@ impl Render for DestinationChoice {
             .position(|(destination, ..)| *destination == self.destination)
             .unwrap_or_default();
         let options = DESTINATIONS.iter().fold(
-            SegmentedControl::new("destino", "O que fazer com os itens", selected),
+            SegmentedControl::new("destination", "What to do with the items", selected),
             |options, (_, name, _)| options.option(*name),
         );
         let choose = cx.processor(|choice: &mut Self, qual: usize, _, cx| {
@@ -133,7 +133,7 @@ impl Screen {
         cx: &mut Context<Self>,
     ) {
         if self.place == Place::Trash {
-            let notice = Notice::new("Traga o item de volta antes de pôr em uma pasta.");
+            let notice = Notice::new("Put the item back before adding it to a folder.");
             return self.show_notice(notice, window, cx);
         }
         let mode = match self.place.folder_id() {
@@ -224,8 +224,8 @@ impl Screen {
                 Ok((moved.sequences, change))
             },
             move |screen, (sequences, change), window, cx| {
-                let items = pluralize(change.changed_count(), "item tirado", "itens tirados");
-                let message = format!("{items} de {name}.");
+                let items = pluralize(change.changed_count(), "item removed", "items removed");
+                let message = format!("{items} from {name}.");
                 screen.offer_folder_undo(message, sequences, change, window, cx);
             },
         );
@@ -249,7 +249,7 @@ impl Screen {
                 |_, (), _, _| {},
             );
         });
-        self.show_notice(Notice::new(message).offer("Desfazer", undo), window, cx);
+        self.show_notice(Notice::new(message).offer("Undo", undo), window, cx);
     }
 
     fn departure_of_selection(&self, cx: &App) -> Option<Departure> {
@@ -265,7 +265,7 @@ impl Screen {
     }
 
     pub(super) fn folder_entries(&self, cx: &Context<Self>) -> Vec<MenuEntry> {
-        let add = MenuCommand::new("Adicionar à pasta")
+        let add = MenuCommand::new("Add to folder")
             .icon(Icon::Folder)
             .shortcut("F")
             .submenu(self.folder_choices(TransferMode::Add, cx));
@@ -275,11 +275,11 @@ impl Screen {
         let move_items = TransferMode::Move { from: opened };
         vec![
             add.into(),
-            MenuCommand::new("Mover para a pasta")
+            MenuCommand::new("Move to folder")
                 .icon(Icon::Right)
                 .submenu(self.folder_choices(move_items, cx))
                 .into(),
-            MenuCommand::new(format!("Tirar de {}", self.folder_name(opened)))
+            MenuCommand::new(format!("Remove from {}", self.folder_name(opened)))
                 .icon(Icon::Minus)
                 .on_choose(on_screen(cx, move |screen, window, cx| {
                     screen.remove_selected(opened, window, cx);
@@ -336,13 +336,13 @@ impl Screen {
         cx: &mut Context<Self>,
     ) {
         let entries = vec![
-            MenuCommand::new("Nova pasta dentro")
+            MenuCommand::new("New folder inside")
                 .icon(Icon::Plus)
                 .on_choose(on_screen(cx, move |screen, window, cx| {
                     screen.ask_new_folder_name(Some(folder), window, cx);
                 }))
                 .into(),
-            MenuCommand::new("Renomear")
+            MenuCommand::new("Rename")
                 .icon(Icon::Edit)
                 .on_choose(on_screen(cx, move |screen, window, cx| {
                     screen.ask_rename(folder, window, cx);
@@ -350,7 +350,7 @@ impl Screen {
                 .into(),
             self.move_folder_command(folder, cx).into(),
             MenuEntry::Divider,
-            MenuCommand::new("Apagar a pasta")
+            MenuCommand::new("Delete folder")
                 .icon(Icon::Trash)
                 .intent(Intent::Destructive)
                 .on_choose(on_screen(cx, move |screen, window, cx| {
@@ -365,9 +365,9 @@ impl Screen {
     }
 
     fn move_folder_command(&self, folder: FolderId, cx: &Context<Self>) -> MenuCommand {
-        let move_command = MenuCommand::new("Pôr dentro de").icon(Icon::Folder);
+        let move_command = MenuCommand::new("Move into").icon(Icon::Folder);
         let Some(tree) = self.tree() else {
-            return move_command.disabled("A biblioteca não está aberta.");
+            return move_command.disabled("The library is not open.");
         };
         let parent = tree.find(folder).and_then(|row| row.parent);
         let own_subtree = tree.subtree(folder);
@@ -396,7 +396,7 @@ impl Screen {
             .map(MenuEntry::from)
             .collect();
         if places.is_empty() {
-            move_command.disabled("Não há outra pasta.")
+            move_command.disabled("There is no other folder.")
         } else {
             move_command.submenu(places)
         }
@@ -415,8 +415,8 @@ impl Screen {
             .and_then(|row| row.parent);
         let name = self.folder_name(folder);
         let message = match new {
-            Some(parent) => format!("{name} agora fica em {}.", self.folder_name(parent)),
-            None => format!("{name} agora fica fora das outras pastas."),
+            Some(parent) => format!("{name} is now inside {}.", self.folder_name(parent)),
+            None => format!("{name} is now outside other folders."),
         };
         self.write(
             window,
@@ -431,7 +431,7 @@ impl Screen {
                         |_, (), _, _| {},
                     );
                 });
-                screen.show_notice(Notice::new(message).offer("Desfazer", undo), window, cx);
+                screen.show_notice(Notice::new(message).offer("Undo", undo), window, cx);
             },
         );
     }
@@ -449,13 +449,13 @@ impl Screen {
         cx: &mut Context<Self>,
     ) {
         let message = match inside {
-            Some(parent) => format!("Ela fica dentro de {}.", self.folder_name(parent)),
-            None => "Ela aparece na barra, em Pastas.".to_owned(),
+            Some(parent) => format!("It goes inside {}.", self.folder_name(parent)),
+            None => "It appears in the sidebar, under Folders.".to_owned(),
         };
         let question = NameQuestion {
             title: NEW_FOLDER,
             message,
-            confirm_label: "Criar pasta",
+            confirm_label: "Create folder",
             name: NEW_FOLDER.to_owned(),
         };
         self.ask_name(question, window, cx, move |screen, name, window, cx| {
@@ -478,11 +478,11 @@ impl Screen {
         if sequences.is_empty() {
             return;
         }
-        let items = pluralize(sequences.len(), "item escolhido", "itens escolhidos");
+        let items = pluralize(sequences.len(), "selected item", "selected items");
         let question = NameQuestion {
             title: NEW_FOLDER,
-            message: format!("Ela já nasce com {items}."),
-            confirm_label: "Criar pasta",
+            message: format!("It starts with {items}."),
+            confirm_label: "Create folder",
             name: NEW_FOLDER.to_owned(),
         };
         self.ask_name(question, window, cx, move |screen, name, window, cx| {
@@ -511,9 +511,9 @@ impl Screen {
 
     fn ask_rename(&mut self, folder: FolderId, window: &mut Window, cx: &mut Context<Self>) {
         let question = NameQuestion {
-            title: "Renomear a pasta",
-            message: "Os itens continuam nela.".to_owned(),
-            confirm_label: "Renomear",
+            title: "Rename folder",
+            message: "The items stay in it.".to_owned(),
+            confirm_label: "Rename",
             name: self.folder_name(folder),
         };
         self.ask_name(question, window, cx, move |screen, name, window, cx| {
@@ -534,7 +534,7 @@ impl Screen {
         on_answer: impl Fn(&mut Self, String, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let field = cx.new(|cx| {
-            let mut field = TextField::new("Nome da pasta", cx).with_text(&question.name, cx);
+            let mut field = TextField::new("Folder name", cx).with_text(&question.name, cx);
             field.select_all(window, cx);
             field
         });
@@ -579,14 +579,14 @@ impl Screen {
         if self.is_asking(cx) {
             return;
         }
-        let title = format!("Apagar a pasta {}?", self.folder_name(folder));
+        let title = format!("Delete the folder {}?", self.folder_name(folder));
         let choice = cx.new(|_| DestinationChoice {
             destination: Destination::default(),
         });
         let updated = (content.items > 0).then(|| choice.clone());
         self.ask(
             move |cx| {
-                let dialog = Dialog::new(title, describe_content(content), "Apagar a pasta", cx)
+                let dialog = Dialog::new(title, describe_content(content), "Delete folder", cx)
                     .intent(Intent::Destructive);
                 match updated {
                     Some(choice) => dialog.content(choice, None),
@@ -625,10 +625,10 @@ impl Screen {
         match destination {
             Some(folder) => {
                 let row = self.tree()?.find(folder)?;
-                Some(format!("em {}", row.name))
+                Some(format!("in {}", row.name))
             }
-            None if import.has_folders() => Some("na biblioteca".to_owned()),
-            None => Some("na Entrada".to_owned()),
+            None if import.has_folders() => Some("in the library".to_owned()),
+            None => Some("in the Inbox".to_owned()),
         }
     }
 
@@ -647,10 +647,10 @@ impl Screen {
             move |screen, deleted, window, cx| {
                 screen.leave_deleted(&deleted);
                 let message = match deleted.trashed.len() {
-                    0 => format!("Pasta {name} apagada."),
+                    0 => format!("Folder {name} deleted."),
                     items => format!(
-                        "Pasta {name} apagada, {} na lixeira.",
-                        pluralize(items, "item", "itens")
+                        "Folder {name} deleted, {} in Trash.",
+                        pluralize(items, "item", "items")
                     ),
                 };
                 let undo = on_screen(cx, move |screen, window, cx| {
@@ -662,7 +662,7 @@ impl Screen {
                         |_, (), _, _| {},
                     );
                 });
-                screen.show_notice(Notice::new(message).offer("Desfazer", undo), window, cx);
+                screen.show_notice(Notice::new(message).offer("Undo", undo), window, cx);
             },
         );
     }
@@ -690,38 +690,40 @@ fn stored_name(library: &Library, folder: FolderId) -> Option<String> {
 
 fn describe_already_there(items: usize, folder: &str) -> String {
     match items {
-        1 => format!("Ele já está em {folder}."),
-        _ => format!("Eles já estão em {folder}."),
+        1 => format!("It is already in {folder}."),
+        _ => format!("They are already in {folder}."),
     }
 }
 
 fn describe_move(mode: TransferMode, items: usize, folder: &str) -> String {
     match mode {
         TransferMode::Add => {
-            let items = pluralize(items, "item adicionado", "itens adicionados");
-            format!("{items} a {folder}.")
+            let items = pluralize(items, "item added", "items added");
+            format!("{items} to {folder}.")
         }
         TransferMode::Move { .. } => {
-            let items = pluralize(items, "item movido", "itens movidos");
-            format!("{items} para {folder}.")
+            let items = pluralize(items, "item moved", "items moved");
+            format!("{items} to {folder}.")
         }
     }
 }
 
 fn describe_content(content: FolderContent) -> String {
-    let items = pluralize(content.items, "item", "itens");
+    let items = pluralize(content.items, "item", "items");
     match (content.items, content.folders) {
-        (0, 0) => "Ela está vazia.".to_owned(),
-        (_, 0) => format!("Ela tem {items}."),
-        (0, 1) => "Ela tem 1 pasta dentro, que sai junto.".to_owned(),
-        (0, folders) => format!("Ela tem {folders} pastas dentro, que saem junto."),
-        (_, 1) => format!("Ela tem {items} e 1 pasta dentro, que sai junto."),
-        (_, folders) => format!("Ela tem {items} e {folders} pastas dentro, que saem junto."),
+        (0, 0) => "It is empty.".to_owned(),
+        (_, 0) => format!("It has {items}."),
+        (0, 1) => "It has 1 folder inside, which is deleted too.".to_owned(),
+        (0, folders) => format!("It has {folders} folders inside, which are deleted too."),
+        (_, 1) => format!("It has {items} and 1 folder inside, which is deleted too."),
+        (_, folders) => {
+            format!("It has {items} and {folders} folders inside, which are deleted too.")
+        }
     }
 }
 
 pub fn folder_button(folder: FolderId, cx: &mut Context<Screen>) -> IconButton {
-    IconButton::new("opcoes-da-pasta", Icon::Options, "Ações da pasta").on_click(cx.listener(
+    IconButton::new("folder-options", Icon::Options, "Folder actions").on_click(cx.listener(
         move |screen, clique: &ClickEvent, window, cx| {
             screen.open_folder_menu(folder, clique.position(), window, cx);
         },
