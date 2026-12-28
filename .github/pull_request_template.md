@@ -1,14 +1,14 @@
 Closes #
 
-## Causa ou motivo
+## Cause or reason
 
-## O que mudou
+## What changed
 
-## Como foi conferido
+## How it was checked
 
-- [ ] `cargo xtask verificar` passou
-- [ ] Bug: há um teste que falhava antes
-- [ ] Tela: há imagem de antes e depois
-- [ ] Versão nova do Rookery: está sozinha neste pull request
+- [ ] `cargo xtask verify` passed
+- [ ] Bug: there is a test that failed before
+- [ ] Screen: there is a picture from before and after
+- [ ] New Rookery version: it is alone in this pull request
 
-## O que não foi testado
+## What was not tested

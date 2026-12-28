@@ -135,11 +135,11 @@ fn comments(code: &str) -> Vec<Comment> {
     while position < bytes.len() {
         let rest = &bytes[position..];
         let length = match rest {
-            [b'/', b'/', ..] => to_end_of_line(rest),
+            [b'/', b'/', ..] => to_the_end_of_the_line(rest),
             [b'/', b'*', ..] => block(rest),
-            [b'"', ..] => quoted(rest, b'"'),
-            [b'\'', ..] => char_or_lifetime(rest),
-            [b'r', b'"' | b'#', ..] => raw_string(rest),
+            [b'"', ..] => text_between(rest, b'"'),
+            [b'\'', ..] => letter_or_lifetime(rest),
+            [b'r', b'"' | b'#', ..] => raw_text(rest),
             _ => 1,
         };
         if rest.starts_with(b"//") || rest.starts_with(b"/*") {
@@ -157,7 +157,7 @@ fn comments(code: &str) -> Vec<Comment> {
     found
 }
 
-fn to_end_of_line(rest: &[u8]) -> usize {
+fn to_the_end_of_the_line(rest: &[u8]) -> usize {
     rest
         .iter()
         .position(|byte| *byte == b'\n')
@@ -184,7 +184,7 @@ fn block(rest: &[u8]) -> usize {
     rest.len()
 }
 
-fn quoted(rest: &[u8], quote: u8) -> usize {
+fn text_between(rest: &[u8], quote: u8) -> usize {
     let mut position = 1;
     while position < rest.len() {
         match rest[position] {
@@ -196,18 +196,18 @@ fn quoted(rest: &[u8], quote: u8) -> usize {
     rest.len()
 }
 
-fn char_or_lifetime(rest: &[u8]) -> usize {
+fn letter_or_lifetime(rest: &[u8]) -> usize {
     if rest.get(1) == Some(&b'\\') {
-        return quoted(rest, b'\'');
+        return text_between(rest, b'\'');
     }
-    let longest_char = rest.len().min(6);
-    (2..longest_char)
+    let longest_letter = rest.len().min(6);
+    (2..longest_letter)
         .find(|position| rest[*position] == b'\'')
         .filter(|end| std::str::from_utf8(&rest[1..*end]).is_ok_and(|s| s.chars().count() == 1))
         .map_or(1, |end| end + 1)
 }
 
-fn raw_string(rest: &[u8]) -> usize {
+fn raw_text(rest: &[u8]) -> usize {
     let hashes = rest[1..].iter().take_while(|byte| **byte == b'#').count();
     if rest.get(1 + hashes) != Some(&b'"') {
         return 1;
@@ -236,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn address_inside_text_is_not_a_comment() {
+    fn an_address_inside_text_is_not_a_comment() {
         let code = "const A: &str = \"https://example.com\";\nconst B: &str = r#\"/* x */\"#;\n";
         assert!(lines(code).is_empty());
     }
@@ -248,13 +248,13 @@ mod tests {
     }
 
     #[test]
-    fn chars_and_lifetimes_do_not_confuse_the_reading() {
+    fn letters_and_lifetimes_do_not_confuse_the_reading() {
         let code = "fn f<'a>(x: &'a str) -> char { '\"' }\nconst B: char = '\\'';\nconst E: char = 'é';\n// here\n";
         assert_eq!(lines(code), [4]);
     }
 
     #[test]
-    fn block_inside_a_block_counts_once() {
+    fn a_block_inside_a_block_counts_once() {
         let code = "/* a /* b */ c */\nfn f() {}\n// d\n";
         assert_eq!(lines(code), [1, 3]);
     }

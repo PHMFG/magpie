@@ -4,6 +4,7 @@ target/
 AGENTS.md
 CLAUDE.md
 docs/decisoes/
+docs/decisions/
 docs/leitura/
 contexto/
 .env*

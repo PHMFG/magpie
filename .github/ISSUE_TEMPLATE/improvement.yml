@@ -1,29 +1,29 @@
-name: Melhoria
-description: Função nova ou mudança em algo que já existe
-title: "[melhoria] "
-labels: ["melhoria"]
+name: Improvement
+description: A new feature or a change to something that exists
+title: "[improvement] "
+labels: ["enhancement"]
 body:
   - type: textarea
-    id: problema
+    id: problem
     attributes:
-      label: Que problema isso resolve
+      label: What problem this solves
     validations:
       required: true
   - type: textarea
-    id: pronto
+    id: done
     attributes:
-      label: Está pronto quando
+      label: It is done when
       placeholder: |
-        - [ ] O filtro por cor aparece na barra
-        - [ ] Funciona pelo teclado
-        - [ ] Filtra 100 mil arquivos em menos de 100 ms
+        - [ ] The color filter appears in the sidebar
+        - [ ] It works from the keyboard
+        - [ ] It filters 100,000 files in less than 100 ms
     validations:
       required: true
   - type: textarea
-    id: fora
+    id: out_of_scope
     attributes:
-      label: O que fica de fora
+      label: What is left out
   - type: input
-    id: desenho
+    id: design
     attributes:
-      label: Link do desenho no Figma
+      label: Link to the design in Figma
