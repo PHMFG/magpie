@@ -13,9 +13,10 @@ mod sidebar;
 mod stopped;
 mod toolbar;
 mod trash;
+mod view;
 mod writing;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -27,12 +28,13 @@ use gpui::{
 use rookery::store::{Error, FolderId, Sequence};
 use rookery::ui::{
     Breakpoint, Captions, ColumnState, Dialog, ImageViewer, Mosaic, MosaicEvent, Notice, Notices,
-    Overlay, PopupMenu, WindowFrame, actions,
+    Overlay, PopupMenu, ViewMode, WindowFrame, actions,
 };
 
 use self::arrivals::{Arrival, FileDrag, ImportState};
 use self::left_out::Report;
 use self::open_item::OpenItem;
+use crate::columns;
 use crate::list::NoItems;
 use crate::location::Location;
 use crate::names::CaptionCache;
@@ -75,6 +77,7 @@ pub struct Screen {
     sidebar_entry: FocusHandle,
     focus_before_sidebar: Option<FocusHandle>,
     mosaic: Entity<Mosaic>,
+    chosen_views: HashMap<Place, ViewMode>,
     viewer: Entity<ImageViewer>,
     open_item: Option<OpenItem>,
     selected_before_open: HashSet<Sequence>,
@@ -110,6 +113,7 @@ impl Screen {
         let mosaic = cx.new(|cx| {
             let mut mosaic = Mosaic::new(Arc::new(NoItems), cx);
             mosaic.show_captions(Captions::Visible, cx);
+            mosaic.show_columns(columns::headings(), cx);
             mosaic.set_column_width(toolbar::INITIAL_COLUMN, cx);
             mosaic.show_waiting(OPENING, cx);
             mosaic
@@ -154,6 +158,7 @@ impl Screen {
             sidebar_entry,
             focus_before_sidebar: None,
             mosaic,
+            chosen_views: HashMap::new(),
             viewer: open_item::create_viewer(cx),
             open_item: None,
             selected_before_open: HashSet::new(),
@@ -288,10 +293,6 @@ impl Screen {
             mosaic.column_width(),
             mosaic.view(),
         );
-        let tools = [
-            toolbar::size_slider(column, cx).into_any_element(),
-            toolbar::view_switch(view, cx).into_any_element(),
-        ];
         let counts = self.counts.as_ref();
         let breakpoint = Breakpoint::from_width(window.viewport_size().width);
         let mut frame = sidebar::fill(frame, snapshot, counts, &self.sidebar_entry, cx)
@@ -307,7 +308,10 @@ impl Screen {
             frame = frame.tool(folders::folder_button(folder, cx));
         }
         if breakpoint != Breakpoint::Compact {
-            frame = tools.into_iter().fold(frame, WindowFrame::tool);
+            if view != ViewMode::List {
+                frame = frame.tool(toolbar::size_slider(column, cx));
+            }
+            frame = frame.tool(toolbar::view_switch(view, cx));
         }
         if snapshot.place == Place::Trash {
             return frame.tool(trash::put_back_button(selected, cx));

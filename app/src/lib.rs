@@ -1,4 +1,5 @@
 mod brand;
+mod columns;
 mod folders;
 mod import;
 mod list;
@@ -10,6 +11,7 @@ mod place;
 mod screen;
 mod snapshot;
 mod trash;
+mod views;
 mod window;
 
 pub use location::{APP, Location};

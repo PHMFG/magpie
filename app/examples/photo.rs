@@ -412,6 +412,36 @@ fn capture_folders(temp_dir: &Path, output: &str) -> Outcome<()> {
     Ok(())
 }
 
+const VIEW_SWITCHES: [(&str, f32); 3] = [("mosaic", 146.0), ("grid", 118.0), ("list", 90.0)];
+
+fn capture_views(temp_dir: &Path, output: &str) -> Outcome<()> {
+    let mut cx = headless()?;
+    for (size, width, height) in &WINDOW_SIZES[..2] {
+        for (mode, name) in COLOR_MODES {
+            let window = open_window(temp_dir, (*width, *height), &mut cx)?;
+            cx.update(|cx| set_color_mode(cx, mode));
+            settle(window, &mut cx)?;
+            let inspector = if *size == "wide" { 256.0 } else { 0.0 };
+            for (view, from_right) in VIEW_SWITCHES {
+                let button = point(px(width - inspector - from_right - 80.0), px(30.0));
+                click(window, MouseButton::Left, button, &mut cx)?;
+                settle(window, &mut cx)?;
+                let left = if *size == "wide" { 300.0 } else { 100.0 };
+                click(
+                    window,
+                    MouseButton::Left,
+                    point(px(left), px(240.0)),
+                    &mut cx,
+                )?;
+                settle(window, &mut cx)?;
+                cx.capture_screenshot(window)?
+                    .save(format!("{output}-{view}-{size}-{name}.png"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn press(window: AnyWindowHandle, key: &'static str, cx: &mut HeadlessAppContext) -> Outcome<()> {
     let keystroke = Keystroke::parse(key)?;
     cx.update_window(window, |_, window, cx| {
@@ -478,6 +508,10 @@ fn main() -> Outcome<()> {
         [output, "--sample", sample, "folders"] => {
             with_sample(sample.as_ref())?;
             capture_folders(sample.as_ref(), output)
+        }
+        [output, "--sample", sample, "views"] => {
+            with_sample(sample.as_ref())?;
+            capture_views(sample.as_ref(), output)
         }
         [output, "--sample", sample, "open"] => {
             with_sample(sample.as_ref())?;

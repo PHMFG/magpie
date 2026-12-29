@@ -2,12 +2,16 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{PoisonError, RwLock};
 
-use rookery::store::{ChangeKind, Error, ItemDetails, ItemId, Reader, Sequence};
+use rookery::cli::format_bytes;
+use rookery::store::{ChangeKind, Error, ItemDetails, ItemId, Reader, Sequence, format_day};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Caption {
     pub name: String,
     pub format: String,
+    pub dimensions: String,
+    pub size: String,
+    pub added: String,
 }
 
 impl Caption {
@@ -15,6 +19,9 @@ impl Caption {
         Self {
             name: without_extension(&details.name, &details.format).to_owned(),
             format: details.format.to_uppercase(),
+            dimensions: dimensions(details.width, details.height),
+            size: format_bytes(details.bytes),
+            added: format_day(details.added_at).unwrap_or_default(),
         }
     }
 }
@@ -88,6 +95,13 @@ impl CaptionCache {
         }
         Ok(())
     }
+}
+
+fn dimensions(width: u32, height: u32) -> String {
+    if width == 0 || height == 0 {
+        return String::new();
+    }
+    format!("{width} × {height}")
 }
 
 fn without_extension<'a>(name: &'a str, format: &str) -> &'a str {

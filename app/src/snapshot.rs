@@ -3,16 +3,19 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rookery::store::{Error, FolderId, Reader};
+use rookery::ui::ViewMode;
 
 use crate::folders::FolderTree;
 use crate::list::ItemList;
 use crate::names::CaptionCache;
 use crate::place::Place;
+use crate::views;
 
 pub struct Snapshot {
     pub seen: u64,
     pub place: Place,
     pub title: String,
+    pub view: ViewMode,
     pub list: Arc<ItemList>,
     pub folders: FolderTree,
 }
@@ -23,11 +26,13 @@ impl Snapshot {
         let seen = names.catch_up(&reader)?;
         let folders = FolderTree::read(&reader)?;
         let (place, title) = existing_place(requested, &folders);
+        let view = views::remembered(&reader, place)?;
         let entries = reader.find(&place.query())?;
         Ok(Self {
             seen,
             place,
             title,
+            view,
             list: Arc::new(ItemList::new(entries, names, reader)),
             folders,
         })

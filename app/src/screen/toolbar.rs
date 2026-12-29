@@ -11,7 +11,7 @@ const MIN_COLUMN: f32 = 120.0;
 const MAX_COLUMN: f32 = 320.0;
 const COLUMN_STEP: f32 = 10.0;
 const SIZE_SLIDER_WIDTH: f32 = 96.0;
-const VIEWS: [ViewMode; 2] = [ViewMode::Mosaic, ViewMode::List];
+const VIEWS: [ViewMode; 3] = [ViewMode::Mosaic, ViewMode::Grid, ViewMode::List];
 
 pub fn title(snapshot: &Snapshot, cx: &mut Context<Screen>) -> impl IntoElement + use<> {
     let items = pluralize(snapshot.list.count(), "item", "items");
@@ -56,11 +56,9 @@ pub fn view_switch(view: ViewMode, cx: &mut Context<Screen>) -> SegmentedControl
         .unwrap_or_default();
     SegmentedControl::new("view", "View", current)
         .option_with_icon(Icon::Mosaic, "Mosaic")
+        .option_with_icon(Icon::Grid, "Grid")
         .option_with_icon(Icon::List, "List")
-        .on_choose(cx.processor(|screen, chosen: usize, _, cx| {
-            screen.mosaic.update(cx, |mosaic, cx| {
-                mosaic.set_view(VIEWS[chosen], cx);
-            });
-            cx.notify();
+        .on_choose(cx.processor(|screen, chosen: usize, window, cx| {
+            screen.change_view(VIEWS[chosen], window, cx);
         }))
 }

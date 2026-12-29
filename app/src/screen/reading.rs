@@ -46,6 +46,7 @@ impl Screen {
     fn close(&mut self) {
         self.library_folder = None;
         self.names = Arc::default();
+        self.chosen_views.clear();
         self.counts = None;
         self.count_task = Task::ready(());
         self.watch_task = Task::ready(());
@@ -158,7 +159,9 @@ impl Screen {
             }
             _ => {
                 self.leave_item(cx);
+                let view = self.view_of(&snapshot);
                 self.mosaic.update(cx, |mosaic, cx| {
+                    mosaic.set_view(view, cx);
                     mosaic.set_source(new, window, cx);
                     mosaic.scroll_to(0.0, cx);
                 });
