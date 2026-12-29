@@ -10,6 +10,7 @@ mod paste;
 mod question;
 mod reading;
 mod sidebar;
+mod stopped;
 mod toolbar;
 mod trash;
 mod writing;
@@ -25,8 +26,8 @@ use gpui::{
 };
 use rookery::store::{Error, FolderId, Sequence};
 use rookery::ui::{
-    Breakpoint, Button, Captions, ColumnState, Dialog, EmptyState, Icon, ImageViewer, Mosaic,
-    MosaicEvent, Notice, Notices, Overlay, PopupMenu, WindowFrame, actions,
+    Breakpoint, Captions, ColumnState, Dialog, ImageViewer, Mosaic, MosaicEvent, Notice, Notices,
+    Overlay, PopupMenu, WindowFrame, actions,
 };
 
 use self::arrivals::{Arrival, FileDrag, ImportState};
@@ -46,6 +47,8 @@ pub enum Watch {
     On,
     Off,
 }
+
+const OPENING: &str = "Opening the library";
 
 enum ScreenState {
     Opening,
@@ -108,7 +111,7 @@ impl Screen {
             let mut mosaic = Mosaic::new(Arc::new(NoItems), cx);
             mosaic.show_captions(Captions::Visible, cx);
             mosaic.set_column_width(toolbar::INITIAL_COLUMN, cx);
-            mosaic.show_waiting("Opening the library", cx);
+            mosaic.show_waiting(OPENING, cx);
             mosaic
         });
         cx.subscribe_in(
@@ -244,13 +247,7 @@ impl Screen {
 
     fn content(&self, cx: &mut Context<Self>) -> AnyElement {
         match &self.state {
-            ScreenState::Stopped(error) => {
-                EmptyState::new(Icon::Alert, error.what_happened(), error.next_step())
-                    .action(Button::new("locate", "Find the library").on_click(
-                        cx.listener(|screen, _, window, cx| screen.locate_library(window, cx)),
-                    ))
-                    .into_any_element()
-            }
+            ScreenState::Stopped(error) => stopped::explain(error, cx).into_any_element(),
             ScreenState::Open(snapshot) if snapshot.list.count() == 0 => match snapshot.place {
                 Place::Trash => trash::empty_state().into_any_element(),
                 _ => self
