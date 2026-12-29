@@ -449,6 +449,40 @@ fn the_second_list_waits_for_the_first_to_be_closed(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_file_menu_shows_what_every_import_left_out(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["magpie"]);
+    let mut files = fixture.texts(25);
+    let second = files.split_off(24);
+    delete(&files[..2]);
+    delete(&second);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&["magpie"]);
+    harness.activate("Import");
+    harness.cx.simulate_path_prompt_response(|_| Some(files));
+    harness.run_until_shown("Status", "Adding 10 of 24");
+    drop_during_import(&mut harness, &second);
+    wait_for_in_list(&mut harness, &["0.txt"]);
+    harness.press("escape");
+    harness.wait_for_name("Status", "The list is still in the File menu.");
+    harness.cx.executor().advance_clock(LONGER_THAN_A_NOTICE);
+    wait_for_in_list(&mut harness, &["24.txt"]);
+    harness.press("escape");
+    show_from_file_menu(&mut harness);
+    wait_for_in_list(&mut harness, &["0.txt", "1.txt", "24.txt"]);
+    assert_eq!(
+        harness.descriptions("Dialog"),
+        ["3 were left out in 2 imports. Magpie did not touch the originals."]
+    );
+    harness.activate_in_dialog("Copy list");
+    let copied = copied(&harness);
+    let names: Vec<_> = copied
+        .lines()
+        .filter_map(|row| row.split('\t').next()?.rsplit('/').next())
+        .collect();
+    assert_eq!(names, ["24.txt", "0.txt", "1.txt"]);
+}
+
+#[gpui::test]
 fn a_library_that_vanishes_midway_shows_what_was_not_added(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
     let files = fixture.texts(16);

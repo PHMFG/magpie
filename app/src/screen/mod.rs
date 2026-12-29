@@ -80,8 +80,8 @@ pub struct Screen {
     leaving: HashSet<Sequence>,
     question: Option<Entity<Dialog>>,
     question_folder: Option<FolderId>,
-    last_report: Option<Rc<Report>>,
-    queued_reports: VecDeque<Rc<Report>>,
+    reports: Vec<Rc<Report>>,
+    queued_lists: VecDeque<Rc<Report>>,
     menu: Entity<PopupMenu>,
     folder_menu: Entity<PopupMenu>,
     read_task: Task<()>,
@@ -151,8 +151,8 @@ impl Screen {
             leaving: HashSet::new(),
             question: None,
             question_folder: None,
-            last_report: None,
-            queued_reports: VecDeque::new(),
+            reports: Vec::new(),
+            queued_lists: VecDeque::new(),
             menu: cx.new(|cx| PopupMenu::new("Item actions", [], cx)),
             folder_menu: cx.new(|cx| PopupMenu::new("Folder actions", [], cx)),
             read_task: Task::ready(()),
@@ -330,9 +330,9 @@ impl Screen {
             .on_action(
                 cx.listener(|screen, _: &NewFolder, window, cx| screen.create_folder(window, cx)),
             )
-            .when(self.last_report.is_some(), |screen| {
+            .when(!self.reports.is_empty(), |screen| {
                 screen.on_action(cx.listener(|screen, _: &ShowLeftOut, window, cx| {
-                    screen.show_last_report(window, cx);
+                    screen.show_every_report(window, cx);
                 }))
             })
             .when(!self.is_photo_area_covered(window), |screen| {
