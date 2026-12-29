@@ -12,6 +12,7 @@ const FIRST_PHOTO: Point<Pixels> = point(px(260.0), px(110.0));
 const FIRST_FOLDER: Point<Pixels> = point(px(60.0), px(300.0));
 const SECOND_FOLDER: Point<Pixels> = point(px(60.0), px(330.0));
 const PANEL_CENTER: Point<Pixels> = point(px(600.0), px(400.0));
+const FILES_IN_A_LONG_IMPORT: usize = 400;
 
 struct Shelf {
     fixture: Fixture,
@@ -112,6 +113,41 @@ fn click_without_running(harness: &mut Harness, position: Point<Pixels>) {
         window.dispatch_event(PlatformInput::MouseDown(press), cx);
         window.dispatch_event(PlatformInput::MouseUp(release), cx);
     });
+}
+
+fn open_with_a_long_import_into_birds(shelf: &Shelf, cx: &mut TestAppContext) -> Harness {
+    shelf.create_folder("Birds", None, &shelf.items);
+    let files = shelf.fixture.texts(FILES_IN_A_LONG_IMPORT);
+    let mut harness = shelf.fixture.open(cx);
+    harness.wait_for_items(&["jay"]);
+    harness.activate("Birds");
+    harness.activate("Import");
+    harness.cx.simulate_path_prompt_response(|_| Some(files));
+    harness.run_until_shown("Status", "Adding 8 of 400");
+    harness
+}
+
+fn ask_to_delete_birds_without_running(harness: &mut Harness) -> usize {
+    harness.tab_to_without_running("Folder actions");
+    harness.press_without_running("enter");
+    harness.run_until_shown("MenuItem", "Delete folder");
+    harness.press_without_running("end");
+    harness.press_without_running("enter");
+    harness.run_until_shown("AlertDialog", "Delete the folder Birds?");
+    let question = harness.current_descriptions("AlertDialog").remove(0);
+    question
+        .split(' ')
+        .find_map(|word| word.parse().ok())
+        .expect("the question says how many items there are")
+}
+
+fn run_until_two_more_steps(harness: &mut Harness) {
+    for _ in 0..2 {
+        let before = harness.current_names("Status");
+        while harness.current_names("Status") == before {
+            assert!(harness.cx.executor().tick(), "the import goes on");
+        }
+    }
 }
 
 fn drag(harness: &mut Harness, from: Point<Pixels>, until: Point<Pixels>, modifiers: Modifiers) {
@@ -430,6 +466,43 @@ fn deleting_a_folder_with_its_items_moves_them_to_trash(cx: &mut TestAppContext)
     harness.activate("Undo");
     harness.wait_for_items(&["jay", "magpie"]);
     assert_eq!(shelf.trashed_count(), 0);
+}
+
+#[gpui::test]
+fn files_that_arrive_after_the_question_stay_out_of_trash(cx: &mut TestAppContext) {
+    let shelf = Shelf::with_photos(&["jay"]);
+    let mut harness = open_with_a_long_import_into_birds(&shelf, cx);
+    let asked = ask_to_delete_birds_without_running(&mut harness);
+    run_until_two_more_steps(&mut harness);
+    harness.tab_to_without_running("What to do with the items");
+    harness.press_without_running("right");
+    harness.tab_to_without_running("Delete folder");
+    harness.press_without_running("enter");
+    harness.wait_for("the folder to leave", |_| shelf.folder_names().is_empty());
+    harness.wait_for_start("Status", "Folder Birds deleted, ");
+    assert_eq!(shelf.trashed_count(), asked);
+    let notice = harness.names("Status").remove(0);
+    assert!(notice.starts_with(&format!("Folder Birds deleted, {asked} items in Trash. ")));
+    assert!(notice.ends_with(" items that arrived later are in the Inbox."));
+    harness.activate("Undo");
+    harness.wait_for("the items to come back", |_| shelf.trashed_count() == 0);
+    assert_eq!(shelf.folder_names(), ["Birds"]);
+}
+
+#[gpui::test]
+fn an_import_stopped_by_the_delete_says_where_the_last_files_are(cx: &mut TestAppContext) {
+    let shelf = Shelf::with_photos(&["jay"]);
+    let mut harness = open_with_a_long_import_into_birds(&shelf, cx);
+    ask_to_delete_birds_without_running(&mut harness);
+    harness.tab_to_without_running("Delete folder");
+    harness.press_without_running("enter");
+    harness.wait_for_start("Status", "Folder Birds deleted.");
+    harness.wait_for("the import to say it stopped", |harness| {
+        harness
+            .names("Alert")
+            .iter()
+            .any(|notice| notice.contains(" before stopping, the last 8 in the Inbox, "))
+    });
 }
 
 #[gpui::test]
