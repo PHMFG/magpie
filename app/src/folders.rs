@@ -245,30 +245,66 @@ pub fn delete(
     destination: Destination,
     asked: &HashSet<ItemId>,
 ) -> Result<DeletedFolder, Error> {
-    let reader = library.reader()?;
-    let tree = FolderTree::read(&reader)?;
-    let parent = tree.find(folder).ok_or(Error::FolderNotFound)?.parent;
-    let folders: Vec<FolderId> = tree.subtree(folder).iter().map(|row| row.id).collect();
-    let (expected, late): (Vec<_>, Vec<_>) = reader
-        .item_ids(&items_in(folder))?
-        .into_iter()
-        .partition(|item| asked.contains(item));
-    let trashed = match destination {
-        Destination::Library => Vec::new(),
-        Destination::Trash => only_in(&reader, &expected, &folders)?
-            .into_iter()
-            .filter(|membership| !membership.is_in_use)
-            .map(|membership| membership.item)
-            .collect(),
-    };
-    let late_in_inbox = only_in(&reader, &late, &folders)?.len();
-    delete_with_items(library, folder, &trashed)?;
-    Ok(DeletedFolder {
-        parent,
-        folders,
-        trashed,
-        late_in_inbox,
-    })
+    Deletion::read(&library.reader()?, folder, destination, asked)?.finish(library, asked)
+}
+
+struct Deletion {
+    folder: FolderId,
+    parent: Option<FolderId>,
+    folders: Vec<FolderId>,
+    trashed: Vec<ItemId>,
+}
+
+impl Deletion {
+    fn read(
+        reader: &Reader,
+        folder: FolderId,
+        destination: Destination,
+        asked: &HashSet<ItemId>,
+    ) -> Result<Self, Error> {
+        let tree = FolderTree::read(reader)?;
+        let parent = tree.find(folder).ok_or(Error::FolderNotFound)?.parent;
+        let folders: Vec<FolderId> = tree.subtree(folder).iter().map(|row| row.id).collect();
+        let trashed = match destination {
+            Destination::Library => Vec::new(),
+            Destination::Trash => {
+                let mut expected = reader.item_ids(&items_in(folder))?;
+                expected.retain(|item| asked.contains(item));
+                only_in(reader, &expected, &folders)?
+                    .into_iter()
+                    .filter(|membership| !membership.is_in_use)
+                    .map(|membership| membership.item)
+                    .collect()
+            }
+        };
+        Ok(Self {
+            folder,
+            parent,
+            folders,
+            trashed,
+        })
+    }
+
+    fn finish(
+        self,
+        library: &mut Library,
+        asked: &HashSet<ItemId>,
+    ) -> Result<DeletedFolder, Error> {
+        let late_in_inbox = self.count_late(&library.reader()?, asked)?;
+        delete_with_items(library, self.folder, &self.trashed)?;
+        Ok(DeletedFolder {
+            parent: self.parent,
+            folders: self.folders,
+            trashed: self.trashed,
+            late_in_inbox,
+        })
+    }
+
+    fn count_late(&self, reader: &Reader, asked: &HashSet<ItemId>) -> Result<usize, Error> {
+        let mut late = reader.item_ids(&items_in(self.folder))?;
+        late.retain(|item| !asked.contains(item));
+        Ok(only_in(reader, &late, &self.folders)?.len())
+    }
 }
 
 fn delete_with_items(
@@ -365,8 +401,8 @@ mod tests {
     use tempfile::TempDir;
 
     use super::{
-        DeletedFolder, Destination, FolderChange, FolderContent, FolderLink, FolderTree, add,
-        content_of, create_with, delete, delete_with_items, move_items, remove,
+        DeletedFolder, Deletion, Destination, FolderChange, FolderContent, FolderLink, FolderTree,
+        add, content_of, create_with, delete, delete_with_items, move_items, remove,
     };
     use crate::location::author;
     use crate::place::Place;
@@ -665,6 +701,27 @@ mod tests {
                 .restore(&mut bench.library)
                 .expect("the folder comes back with the items");
             assert_eq!(bench.count_in(Place::Folder(birds)), 3);
+        }
+    }
+
+    #[test]
+    fn what_arrives_while_the_items_are_checked_is_counted() {
+        for destination in [Destination::Library, Destination::Trash] {
+            let mut bench = Workbench::new();
+            let items = bench.add(&["crow.txt", "jay.txt", "magpie.txt"]);
+            let birds = bench.create_folder("Birds", None);
+            bench.put(&items[..1], birds);
+            let asked = bench.content_of(birds).items;
+            let reader = bench.library.reader().expect("the library answers");
+            let deletion =
+                Deletion::read(&reader, birds, destination, &asked).expect("the folder is there");
+            bench.put(&items[1..], birds);
+            let deleted = deletion
+                .finish(&mut bench.library, &asked)
+                .expect("the folder leaves");
+            assert_eq!(deleted.late_in_inbox, 2);
+            assert!(!deleted.trashed.contains(&items[1]));
+            assert_eq!(bench.count_in(Place::Trash), deleted.trashed.len());
         }
     }
 
