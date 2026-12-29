@@ -1,6 +1,7 @@
 use gpui::{
-    AppContext, Context, Div, Entity, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Styled, Task, Window, div, prelude::FluentBuilder, px,
+    AppContext, ClickEvent, Context, Div, Entity, Focusable, InteractiveElement, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Styled, Task, Window, div,
+    prelude::FluentBuilder, px,
 };
 use rookery::cli::format_number;
 use rookery::store::{Reader, Sequence};
@@ -162,7 +163,11 @@ impl Screen {
             }))
     }
 
-    pub(super) fn open_item_view(&self, open_item: OpenItem) -> impl IntoElement + use<> {
+    pub(super) fn open_item_view(
+        &self,
+        open_item: OpenItem,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let missing = EmptyState::new(
             Icon::Image,
             "No picture to show",
@@ -172,6 +177,12 @@ impl Screen {
             .relative()
             .size_full()
             .p(px(space::S8))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|screen, click: &MouseDownEvent, window, cx| {
+                    screen.open_menu(click.position, window, cx);
+                }),
+            )
             .child(self.viewer.clone())
             .when(open_item.picture == Picture::Missing, |view| {
                 view.child(
@@ -197,16 +208,23 @@ impl Screen {
         let frame = frame
             .tool(back_button(cx))
             .tool(title(open_item, snapshot, cx));
-        if breakpoint == Breakpoint::Compact {
-            return frame;
-        }
-        frame.tool(
-            div()
-                .flex_none()
-                .w(px(ZOOM_SLIDER_WIDTH))
-                .child(ImageViewer::zoom_slider(&self.viewer, cx)),
-        )
+        let frame = match breakpoint {
+            Breakpoint::Compact => frame,
+            _ => frame.tool(
+                div()
+                    .flex_none()
+                    .w(px(ZOOM_SLIDER_WIDTH))
+                    .child(ImageViewer::zoom_slider(&self.viewer, cx)),
+            ),
+        };
+        frame.tool(actions_button(cx))
     }
+}
+
+fn actions_button(cx: &mut Context<Screen>) -> IconButton {
+    IconButton::new("item-actions", Icon::Options, "Item actions").on_click(cx.listener(
+        |screen, click: &ClickEvent, window, cx| screen.open_menu(click.position(), window, cx),
+    ))
 }
 
 fn back_button(cx: &mut Context<Screen>) -> IconButton {

@@ -136,7 +136,8 @@ pub struct Harness {
 impl Harness {
     fn new(cx: &mut TestAppContext) -> Self {
         cx.run_until_parked();
-        let mut cx = VisualTestContext::from_window(cx.windows()[0], cx);
+        let newest = *cx.windows().last().expect("a window has just opened");
+        let mut cx = VisualTestContext::from_window(newest, cx);
         cx.update(|window, _| window.activate_window());
         cx.simulate_accessibility_activation();
         Self { cx }
@@ -174,6 +175,10 @@ impl Harness {
 
     pub fn descriptions(&mut self, role: &str) -> Vec<String> {
         fields_in(&self.tree(), role, "description")
+    }
+
+    pub fn shortcuts(&mut self, role: &str) -> Vec<String> {
+        fields_in(&self.tree(), role, "keyboard_shortcut")
     }
 
     pub fn items(&mut self) -> Vec<String> {

@@ -431,6 +431,10 @@ fn capture_open_item(temp_dir: &Path, output: &str) -> Outcome<()> {
             press(window, "enter", &mut cx)?;
             cx.capture_screenshot(window)?
                 .save(format!("{output}-open-{size}-{name}.png"))?;
+            let middle = point(px(width / 2.0), px(height / 2.0));
+            click(window, MouseButton::Right, middle, &mut cx)?;
+            cx.capture_screenshot(window)?
+                .save(format!("{output}-open-menu-{size}-{name}.png"))?;
         }
     }
     Ok(())

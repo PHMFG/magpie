@@ -3,7 +3,7 @@ mod support;
 
 use gpui::{MouseButton, Pixels, Point, TestAppContext, point, px, size};
 use image::{Rgb, RgbImage};
-use rookery::store::ItemId;
+use rookery::store::{FolderId, ItemDetails, ItemId};
 use rookery::tokens::ColorMode;
 use rookery::ui::ThemeExt;
 use support::{Fixture, Harness};
@@ -282,4 +282,101 @@ fn with_a_question_or_the_sidebar_on_top_the_arrows_stay_out(cx: &mut TestAppCon
     assert!(is_open(&mut harness));
     harness.press("escape");
     harness.wait_for_items(&["crow", "jay"]);
+}
+
+fn open_item_menu(harness: &mut Harness) {
+    harness.activate("Item actions");
+    harness.wait_for("the menu", |harness| !harness.names("MenuItem").is_empty());
+}
+
+fn open_one_with_folder(cx: &mut TestAppContext) -> (Fixture, ItemId, FolderId, Harness) {
+    let (fixture, items) = Fixture::with_photos(&["jay"]);
+    let birds = fixture
+        .library()
+        .create_folder("Birds", None)
+        .expect("the folder is created");
+    let harness = open_first(&fixture, &["jay"], cx);
+    (fixture, items[0], birds, harness)
+}
+
+fn assert_added_to_birds(harness: &mut Harness, fixture: &Fixture, item: ItemId, birds: FolderId) {
+    harness.choose_in_menu("Birds");
+    harness.wait_for_name("Status", "1 item added to Birds.");
+    assert_eq!(details(fixture, item).folders, [birds]);
+    assert!(is_open(harness));
+}
+
+fn assert_in_trash(harness: &mut Harness, fixture: &Fixture, item: ItemId) {
+    harness.wait_for_name("Status", "1 item in Trash.");
+    assert!(details(fixture, item).trashed_at.is_some());
+}
+
+fn details(fixture: &Fixture, item: ItemId) -> ItemDetails {
+    fixture
+        .library()
+        .reader()
+        .and_then(|reader| reader.details(item))
+        .expect("the item exists")
+}
+
+#[gpui::test]
+fn each_key_in_the_menu_does_what_the_menu_says(cx: &mut TestAppContext) {
+    let (_fixture, _, _, mut harness) = open_one_with_folder(cx);
+    open_item_menu(&mut harness);
+    let mut shown = harness.shortcuts("MenuItem");
+    shown.sort();
+    assert_eq!(shown, ["F", "⌫"]);
+
+    let (fixture, item, birds, mut harness) = open_one_with_folder(cx);
+    open_item_menu(&mut harness);
+    harness.choose_in_menu("Add to folder");
+    assert_added_to_birds(&mut harness, &fixture, item, birds);
+    let (fixture, item, birds, mut harness) = open_one_with_folder(cx);
+    harness.press("f");
+    assert_added_to_birds(&mut harness, &fixture, item, birds);
+
+    let (fixture, item, _, mut harness) = open_one_with_folder(cx);
+    open_item_menu(&mut harness);
+    harness.choose_in_menu("Move to Trash");
+    assert_in_trash(&mut harness, &fixture, item);
+    let (fixture, item, _, mut harness) = open_one_with_folder(cx);
+    harness.press("backspace");
+    assert_in_trash(&mut harness, &fixture, item);
+}
+
+#[gpui::test]
+fn closing_the_menu_gives_the_arrows_back_to_the_open_item(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["crow", "jay"]);
+    let mut harness = open_first(&fixture, &["crow", "jay"], cx);
+    let first = harness.names("Image");
+    harness.click(MouseButton::Right, PANEL_CENTER);
+    harness.wait_for_name("MenuItem", "Move to Trash");
+    harness.press("right");
+    assert_eq!(harness.names("Image"), first);
+    harness.press("escape");
+    harness.wait_for("the menu to close", |harness| {
+        harness.names("MenuItem").is_empty()
+    });
+    assert!(is_open(&mut harness));
+    harness.press("right");
+    harness.wait_for("the next item", |harness| harness.names("Image") != first);
+}
+
+#[gpui::test]
+fn in_trash_the_menu_of_the_open_item_only_puts_it_back(cx: &mut TestAppContext) {
+    let (fixture, items) = Fixture::with_photos(&["jay"]);
+    trash(&fixture, &items);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Trash");
+    harness.activate("Trash");
+    harness.wait_for_items(&["jay"]);
+    harness.tab_to("Items");
+    harness.press("home");
+    harness.press("enter");
+    wait_for_image(&mut harness, "jay");
+    open_item_menu(&mut harness);
+    assert_eq!(harness.names("MenuItem"), ["Put back"]);
+    harness.choose_in_menu("Put back");
+    harness.wait_for("the item to leave Trash", |harness| !is_open(harness));
+    assert!(details(&fixture, items[0]).trashed_at.is_none());
 }
