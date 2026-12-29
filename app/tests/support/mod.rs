@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     ExternalPaths, FileDropEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, PlatformInput, Point, TestAppContext, VisualTestContext,
+    MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource,
+    TestAppContext, TouchPhase, VisualTestContext, point, px,
 };
 use image::{Rgb, RgbImage};
 use magpie::{APP, Location, Watch, open};
@@ -204,6 +205,29 @@ impl Harness {
             .filter(|aria| aria["role"] == "ListBoxOption" && aria["selected"] == true)
             .filter_map(|aria| aria["label"].as_str().map(str::to_owned))
             .collect()
+    }
+
+    pub fn scroll_down(&mut self, position: Point<Pixels>, distance: Pixels) {
+        let scroll = ScrollEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(0.0), -distance)),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            source: ScrollSource::Pointer,
+        };
+        self.cx.update(|window, cx| {
+            window.dispatch_event(PlatformInput::Scroll(scroll), cx);
+        });
+        self.cx.run_until_parked();
+    }
+
+    pub fn chosen_option(&mut self) -> Option<String> {
+        self.tree()["nodes"]
+            .as_object()?
+            .values()
+            .map(|node| &node["aria"])
+            .find(|aria| aria["role"] == "RadioButton" && aria["toggled"] == "True")
+            .and_then(|aria| aria["label"].as_str().map(str::to_owned))
     }
 
     pub fn focused(&mut self) -> Option<String> {

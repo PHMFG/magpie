@@ -6,6 +6,7 @@ use rookery::store::{ItemEntry, Reader, Sequence};
 use rookery::tokens::{Color, neutral};
 use rookery::ui::{Photo, Selection, Tile, TileSource};
 
+use crate::columns;
 use crate::names::{Caption, CaptionCache};
 
 const BLANK_TILE: Tile = Tile {
@@ -121,6 +122,10 @@ impl TileSource for ItemList {
 
     fn format(&self, index: usize) -> String {
         self.caption(index).format
+    }
+
+    fn data(&self, index: usize, column: usize) -> String {
+        columns::cell(&self.caption(index), column).to_owned()
     }
 }
 

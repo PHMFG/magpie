@@ -4,7 +4,7 @@ use rookery::store::{self, FolderId, Query, Rule};
 
 const RECENT_SPAN: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Place {
     All,
     Inbox,
