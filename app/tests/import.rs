@@ -451,7 +451,7 @@ fn the_second_list_waits_for_the_first_to_be_closed(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_file_menu_shows_what_every_import_left_out(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let mut files = texts(&fixture, 25);
+    let mut files = fixture.texts(25);
     let second = files.split_off(24);
     delete(&files[..2]);
     delete(&second);
