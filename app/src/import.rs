@@ -34,6 +34,7 @@ pub struct Import {
     pending: IntoIter<FoundFile>,
     total: usize,
     added: usize,
+    without_their_folder: usize,
     failures: Vec<LeftOut>,
     not_reached: Vec<PathBuf>,
 }
@@ -56,6 +57,7 @@ impl Import {
             total: found_files.files.len() + found_files.failures.len(),
             pending: found_files.files.into_iter(),
             added: 0,
+            without_their_folder: 0,
             failures: found_files.failures,
             not_reached: Vec::new(),
         })
@@ -79,6 +81,10 @@ impl Import {
 
     pub const fn added(&self) -> usize {
         self.added
+    }
+
+    pub const fn without_their_folder(&self) -> usize {
+        self.without_their_folder
     }
 
     pub fn failures(&self) -> &[LeftOut] {
@@ -163,6 +169,7 @@ impl Import {
             }
         };
         self.added += added.len();
+        self.without_their_folder = added.len();
         let mut by_folder: BTreeMap<Option<usize>, Vec<ItemId>> = BTreeMap::new();
         for (entry, found_file) in added.into_iter().zip(found_files) {
             let items = by_folder.entry(found_file.folder_index).or_default();
@@ -172,6 +179,7 @@ impl Import {
             if let Some(folder) = self.folder_for(place)? {
                 self.library.add_to_folder(&items, folder)?;
             }
+            self.without_their_folder -= items.len();
         }
         Ok(())
     }
@@ -549,7 +557,9 @@ mod tests {
             .library()
             .delete_folder(destination)
             .expect("the folder exists");
+        assert_eq!(import.without_their_folder(), 0);
         assert!(import.advance().is_err());
+        assert_eq!(import.without_their_folder(), FILES_PER_STEP);
         assert_eq!(import.added(), bench.count_in());
         assert_eq!(import.added() + import.left_out_count(), import.total());
         let mut expected = sources.split_off(FILES_PER_STEP * 2 + 1);
