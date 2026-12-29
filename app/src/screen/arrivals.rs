@@ -244,7 +244,7 @@ impl Screen {
         div()
             .relative()
             .size_full()
-            .child(self.items_view())
+            .child(self.items_view(cx))
             .child(overlay)
             .into_any_element()
     }

@@ -259,14 +259,14 @@ impl Screen {
                     .into_any_element(),
             },
             _ if self.drag != FileDrag::Idle => self.mosaic_under_files(cx),
-            _ => self.items_view().into_any_element(),
+            _ => self.items_view(cx).into_any_element(),
         }
     }
 
-    fn items_view(&self) -> Div {
+    fn items_view(&self, cx: &mut Context<Self>) -> Div {
         let items = div().size_full().key_context(ITEMS_CONTEXT);
         match self.open_item {
-            Some(open_item) => items.child(self.open_item_view(open_item)),
+            Some(open_item) => items.child(self.open_item_view(open_item, cx)),
             None => items.child(self.mosaic.clone()),
         }
     }
