@@ -3514,6 +3514,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-image-io"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32b0446e98cf4a784cc7a0177715ff317eeaa8463841c616cfc78aa4f953c4ea"
+dependencies = [
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+]
+
+[[package]]
 name = "objc2-io-surface"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4511,8 +4521,8 @@ dependencies = [
 
 [[package]]
 name = "rookery"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "rookery-cli",
  "rookery-indexer",
@@ -4527,8 +4537,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-cli"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "image",
  "rookery-report",
@@ -4538,8 +4548,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-indexer"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "serde",
  "serde_json",
@@ -4547,14 +4557,15 @@ dependencies = [
 
 [[package]]
 name = "rookery-macos"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
+ "objc2-image-io",
  "objc2-pdf-kit",
  "objc2-quick-look-thumbnailing",
  "objc2-uniform-type-identifiers",
@@ -4562,8 +4573,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-preview"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "base64",
  "image",
@@ -4576,8 +4587,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-report"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "serde",
  "serde_json",
@@ -4585,8 +4596,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-search"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "rookery-indexer",
  "rookery-store",
@@ -4594,8 +4605,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-store"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "blake3",
  "image",
@@ -4610,13 +4621,13 @@ dependencies = [
 
 [[package]]
 name = "rookery-tokens"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 
 [[package]]
 name = "rookery-ui"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "gpui",
  "image",
@@ -4626,8 +4637,8 @@ dependencies = [
 
 [[package]]
 name = "rookery-update"
-version = "0.3.0"
-source = "git+https://github.com/PHMFG/rookery?tag=v0.3.0#e38889ac4ad91f3320bc5d93ff2c822660555dff"
+version = "0.4.0"
+source = "git+https://github.com/PHMFG/rookery?tag=v0.4.0#23325fee556c18c01e9ba025a39c2514e34fa872"
 dependencies = [
  "blake3",
  "jiff",

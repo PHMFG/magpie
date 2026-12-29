@@ -216,7 +216,12 @@ impl Import {
 const fn blocks_the_rest(error: &Error) -> bool {
     matches!(
         error,
-        Error::DiskFull { .. } | Error::LibraryInUse | Error::LibraryNotFound { .. }
+        Error::DiskFull { .. }
+            | Error::LibraryInUse
+            | Error::LibraryNotFound { .. }
+            | Error::LostDatabase { .. }
+            | Error::LostJournal { .. }
+            | Error::ReplacedDatabase { .. }
     )
 }
 
@@ -594,6 +599,53 @@ mod tests {
         assert!(matches!(blocker, Some(Error::LibraryInUse)));
         assert!(import.failures().is_empty());
         assert_eq!(paths(import.into_left_out()), sources);
+    }
+
+    fn stop_midway(change_the_library: impl FnOnce(&Path)) -> Error {
+        let bench = Workbench::new();
+        let sources: Vec<PathBuf> = (10..10 + FILES_PER_STEP * 3)
+            .map(|number| bench.write_file(&format!("{number}.txt")))
+            .collect();
+        let mut import = bench.new_import(&sources);
+        import.advance().expect("the files go in");
+        change_the_library(&bench.temp_dir.path().join("library"));
+        let error = import.advance().expect_err("the library changed");
+        assert_eq!(import.added(), FILES_PER_STEP);
+        assert!(import.failures().is_empty(), "{error}");
+        let mut not_added = paths(import.into_left_out());
+        not_added.sort();
+        assert_eq!(not_added, sources[FILES_PER_STEP..]);
+        error
+    }
+
+    fn delete_files(folder: &Path, names: &[&str]) {
+        for name in names {
+            fs::remove_file(folder.join(name)).expect("the open library has this file");
+        }
+    }
+
+    #[test]
+    fn a_deleted_database_stops_the_import_at_once() {
+        let error = stop_midway(|library| {
+            delete_files(library, &["rookery.db", "rookery.db-shm", "rookery.db-wal"]);
+        });
+        assert!(matches!(error, Error::LostDatabase { .. }), "{error}");
+    }
+
+    #[test]
+    fn a_deleted_journal_stops_the_import_at_once() {
+        let error = stop_midway(|library| delete_files(library, &["rookery.db-wal"]));
+        assert!(matches!(error, Error::LostJournal { .. }), "{error}");
+    }
+
+    #[test]
+    fn a_replaced_database_stops_the_import_at_once() {
+        let other = Workbench::new();
+        let error = stop_midway(|library| {
+            let database = other.temp_dir.path().join("library/rookery.db");
+            fs::rename(database, library.join("rookery.db")).expect("both are on the same disk");
+        });
+        assert!(matches!(error, Error::ReplacedDatabase { .. }), "{error}");
     }
 
     fn paths(left_out: Vec<LeftOut>) -> Vec<PathBuf> {

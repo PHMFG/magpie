@@ -543,3 +543,29 @@ fn closing_gives_back_the_selection_the_item_was_part_of(cx: &mut TestAppContext
     harness.wait_for_items(&names);
     assert_eq!(harness.selected(), last);
 }
+
+#[gpui::test]
+fn after_the_list_changes_closing_still_shows_the_last_item_seen(cx: &mut TestAppContext) {
+    let names: Vec<String> = (10..70).map(|number| format!("photo {number}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (fixture, _) = Fixture::with_photos(&names);
+    let mut harness = fixture.open(cx);
+    harness.wait_for("the mosaic", |harness| !harness.items().is_empty());
+    harness.tab_to("Items");
+    harness.press("home");
+    harness.press("enter");
+    harness.press("backspace");
+    harness.wait_for("the item to leave", |harness| {
+        harness.texts().contains(&"1 of 59".to_owned())
+    });
+    for _ in 1..59 {
+        harness.press("right");
+    }
+    harness.wait_for("the last item", |harness| {
+        harness.texts().contains(&"59 of 59".to_owned()) && !harness.names("Image").is_empty()
+    });
+    let last = harness.names("Image");
+    harness.press("escape");
+    harness.wait_for("the mosaic", |harness| !harness.items().is_empty());
+    assert_eq!(harness.selected(), last);
+}
