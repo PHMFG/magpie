@@ -2,6 +2,7 @@
 mod support;
 
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -143,6 +144,47 @@ fn a_missing_library_says_what_to_do(cx: &mut TestAppContext) {
     let mut harness = fixture.open(cx);
     harness.wait_for_name("Button", "Find the library");
     assert!(!folder.exists());
+}
+
+#[gpui::test]
+fn try_again_shows_the_photos_when_the_missing_library_is_back(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
+    let folder = fixture
+        .location()
+        .known_path()
+        .expect("the library was created");
+    let elsewhere = fixture.folder().join("elsewhere");
+    std::fs::rename(&folder, &elsewhere).expect("the folder is renamed");
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Try again");
+    harness.activate("Try again");
+    harness.wait_for_name("Button", "Try again");
+    std::fs::rename(&elsewhere, &folder).expect("the folder comes back");
+    harness.activate("Try again");
+    harness.wait_for_items(&["jay", "magpie"]);
+}
+
+#[gpui::test]
+fn try_again_shows_the_photos_after_the_library_was_in_use(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
+    let folder = fixture
+        .location()
+        .known_path()
+        .expect("the library was created");
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&["jay", "magpie"]);
+    let other_program = File::create(folder.join("opening.lock")).expect("the file is there");
+    other_program.lock().expect("nobody else holds it");
+    harness.activate("Inbox");
+    harness.wait_for_name("Button", "Find the library");
+    assert!(
+        harness
+            .texts()
+            .contains(&Error::LibraryInUse.what_happened())
+    );
+    drop(other_program);
+    harness.activate("Try again");
+    harness.wait_for_items(&["jay", "magpie"]);
 }
 
 #[gpui::test]
