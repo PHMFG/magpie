@@ -159,6 +159,14 @@ impl Harness {
         labels_in(&self.tree(), role)
     }
 
+    pub fn current_names(&mut self, role: &str) -> Vec<String> {
+        labels_in(&self.current_tree(), role)
+    }
+
+    pub fn current_descriptions(&mut self, role: &str) -> Vec<String> {
+        fields_in(&self.current_tree(), role, "description")
+    }
+
     pub fn texts(&mut self) -> Vec<String> {
         fields_in(&self.tree(), "Label", "value")
     }
@@ -345,6 +353,15 @@ impl Harness {
 
     pub fn wait_for_items(&mut self, names: &[&str]) {
         self.wait_for(&format!("{names:?}"), |harness| harness.items() == names);
+    }
+
+    pub fn wait_for_start(&mut self, role: &str, start: &str) {
+        self.wait_for(start, |harness| {
+            harness
+                .names(role)
+                .iter()
+                .any(|written| written.starts_with(start))
+        });
     }
 
     pub fn wait_for_name(&mut self, role: &str, name: &str) {
