@@ -137,8 +137,11 @@ impl Screen {
         .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        cx.on_focus_lost(window, |screen, window, cx| screen.focus.focus(window, cx))
-            .detach();
+        cx.on_focus_lost(window, |screen, window, cx| {
+            screen.focus.focus(window, cx);
+            screen.focus_photos_if_free(window, cx);
+        })
+        .detach();
         let mut screen = Self {
             location: Arc::new(location),
             library_folder: None,
@@ -322,6 +325,16 @@ impl Screen {
             Overlay::Nothing => false,
             Overlay::Sidebar => breakpoint < Breakpoint::Medium,
             Overlay::Inspector => breakpoint < Breakpoint::Wide,
+        }
+    }
+
+    fn focus_photos_if_free(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let has_photos =
+            matches!(&self.state, ScreenState::Open(snapshot) if snapshot.list.count() > 0);
+        let is_covered =
+            self.open_item.is_some() || self.is_asking(cx) || self.overlay != Overlay::Nothing;
+        if has_photos && !is_covered && self.focus.is_focused(window) {
+            self.mosaic.focus_handle(cx).focus(window, cx);
         }
     }
 
