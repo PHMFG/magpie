@@ -57,9 +57,9 @@ pub fn view_switch(view: ViewMode, cx: &mut Context<Screen>) -> SegmentedControl
     SegmentedControl::new("view", "View", current)
         .option_with_icon(Icon::Mosaic, "Mosaic")
         .option_with_icon(Icon::List, "List")
-        .on_choose(cx.processor(|screen, escolhida: usize, _, cx| {
+        .on_choose(cx.processor(|screen, chosen: usize, _, cx| {
             screen.mosaic.update(cx, |mosaic, cx| {
-                mosaic.set_view(VIEWS[escolhida], cx);
+                mosaic.set_view(VIEWS[chosen], cx);
             });
             cx.notify();
         }))

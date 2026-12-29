@@ -742,8 +742,8 @@ fn describe_content(item_count: usize, folder_count: usize) -> String {
 
 pub fn folder_button(folder: FolderId, cx: &mut Context<Screen>) -> IconButton {
     IconButton::new("folder-options", Icon::Options, "Folder actions").on_click(cx.listener(
-        move |screen, clique: &ClickEvent, window, cx| {
-            screen.open_folder_menu(folder, clique.position(), window, cx);
+        move |screen, click: &ClickEvent, window, cx| {
+            screen.open_folder_menu(folder, click.position(), window, cx);
         },
     ))
 }

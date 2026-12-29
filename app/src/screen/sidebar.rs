@@ -83,8 +83,8 @@ pub fn fill(
             _ => SidebarLevel::Second,
         };
         let item = NavItem::new(folder.to_string(), Icon::Folder, row.name.clone()).level(level);
-        let open_menu = cx.listener(move |screen, clique: &MouseDownEvent, window, cx| {
-            screen.open_folder_menu(folder, clique.position, window, cx);
+        let open_menu = cx.listener(move |screen, click: &MouseDownEvent, window, cx| {
+            screen.open_folder_menu(folder, click.position, window, cx);
         });
         frame = frame.in_sidebar(
             div()
