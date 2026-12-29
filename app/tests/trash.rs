@@ -168,13 +168,7 @@ fn the_item_menu_also_moves_to_trash(cx: &mut TestAppContext) {
 #[gpui::test]
 fn undo_stays_visible_during_an_import(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
-    let files: Vec<_> = (0..40)
-        .map(|number| {
-            let path = fixture.folder().join(format!("{number}.txt"));
-            std::fs::write(&path, number.to_string()).expect("the folder accepts writes");
-            path
-        })
-        .collect();
+    let files = fixture.texts(40);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["jay", "magpie"]);
     harness.activate("Import");

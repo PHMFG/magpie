@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use gpui::{
     App, AppContext, Bounds, ClickEvent, Context, Focusable, IntoElement, ParentElement, Pixels,
@@ -586,11 +587,13 @@ impl Screen {
         let choice = cx.new(|_| DestinationChoice {
             destination: Destination::default(),
         });
-        let updated = (content.items > 0).then(|| choice.clone());
+        let updated = (!content.items.is_empty()).then(|| choice.clone());
+        let message = describe_content(content.items.len(), content.folders);
+        let asked = Arc::new(content.items);
         self.ask(
             move |cx| {
-                let dialog = Dialog::new(title, describe_content(content), "Delete folder", cx)
-                    .intent(Intent::Destructive);
+                let dialog =
+                    Dialog::new(title, message, "Delete folder", cx).intent(Intent::Destructive);
                 match updated {
                     Some(choice) => dialog.content(choice, None),
                     None => dialog,
@@ -598,7 +601,7 @@ impl Screen {
             },
             move |screen, window, cx| {
                 let destination = choice.read(cx).destination;
-                screen.delete_folder(folder, destination, window, cx);
+                screen.delete_folder(folder, destination, asked.clone(), window, cx);
             },
             window,
             cx,
@@ -639,6 +642,7 @@ impl Screen {
         &mut self,
         folder: FolderId,
         destination: Destination,
+        asked: Arc<HashSet<ItemId>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -646,16 +650,10 @@ impl Screen {
         self.write(
             window,
             cx,
-            move |library| delete(library, folder, destination),
+            move |library| delete(library, folder, destination, &asked),
             move |screen, deleted, window, cx| {
                 screen.leave_deleted(&deleted);
-                let message = match deleted.trashed.len() {
-                    0 => format!("Folder {name} deleted."),
-                    items => format!(
-                        "Folder {name} deleted, {} in Trash.",
-                        pluralize(items, "item", "items")
-                    ),
-                };
+                let message = describe_deleted(&name, &deleted);
                 let undo = on_screen(cx, move |screen, window, cx| {
                     let deleted = deleted.clone();
                     screen.write(
@@ -711,9 +709,28 @@ fn describe_move(mode: TransferMode, items: usize, folder: &str) -> String {
     }
 }
 
-fn describe_content(content: FolderContent) -> String {
-    let items = pluralize(content.items, "item", "items");
-    match (content.items, content.folders) {
+fn describe_deleted(name: &str, deleted: &DeletedFolder) -> String {
+    let result = match deleted.trashed.len() {
+        0 => format!("Folder {name} deleted."),
+        items => format!(
+            "Folder {name} deleted, {} in Trash.",
+            pluralize(items, "item", "items")
+        ),
+    };
+    if deleted.late_in_inbox == 0 {
+        return result;
+    }
+    let late = pluralize(
+        deleted.late_in_inbox,
+        "item that arrived later is",
+        "items that arrived later are",
+    );
+    format!("{result} {late} in the Inbox.")
+}
+
+fn describe_content(item_count: usize, folder_count: usize) -> String {
+    let items = pluralize(item_count, "item", "items");
+    match (item_count, folder_count) {
         (0, 0) => "It is empty.".to_owned(),
         (_, 0) => format!("It has {items}."),
         (0, 1) => "It has 1 folder inside, which is deleted too.".to_owned(),
@@ -725,8 +742,8 @@ fn describe_content(content: FolderContent) -> String {
 
 pub fn folder_button(folder: FolderId, cx: &mut Context<Screen>) -> IconButton {
     IconButton::new("folder-options", Icon::Options, "Folder actions").on_click(cx.listener(
-        move |screen, clique: &ClickEvent, window, cx| {
-            screen.open_folder_menu(folder, clique.position(), window, cx);
+        move |screen, click: &ClickEvent, window, cx| {
+            screen.open_folder_menu(folder, click.position(), window, cx);
         },
     ))
 }

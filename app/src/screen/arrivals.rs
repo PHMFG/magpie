@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -131,8 +130,9 @@ impl Screen {
                 Err((error, sources)) => screen.update_in(cx, |screen, window, cx| {
                     screen.show_notice(Notice::error(error.to_string()), window, cx);
                     let left_out = sources.into_iter().map(LeftOut::not_reached).collect();
-                    let report = Report::new(left_out, ImportEnd::Blocked(error));
-                    screen.show_report(Rc::new(report), window, cx);
+                    let report = Report::new(left_out, &ImportEnd::Blocked(error));
+                    let report = screen.keep_report(report);
+                    screen.show_list(report, window, cx);
                 }),
             };
         });
