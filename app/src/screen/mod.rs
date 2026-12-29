@@ -332,7 +332,7 @@ impl Screen {
         let has_photos =
             matches!(&self.state, ScreenState::Open(snapshot) if snapshot.list.count() > 0);
         let is_covered =
-            self.open_item.is_some() || self.question.is_some() || self.overlay != Overlay::Nothing;
+            self.open_item.is_some() || self.is_asking(cx) || self.overlay != Overlay::Nothing;
         if has_photos && !is_covered && self.focus.is_focused(window) {
             self.mosaic.focus_handle(cx).focus(window, cx);
         }

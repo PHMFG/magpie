@@ -400,6 +400,26 @@ fn the_arrows_work_after_try_again(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_arrows_work_after_try_again_even_if_a_question_was_closed_before(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&["jay", "magpie"]);
+    harness.press(CREATE_FOLDER);
+    harness.wait_for_name("Dialog", "New folder");
+    harness.press("escape");
+    harness.wait_for("the question to close", |harness| {
+        harness.names("Dialog").is_empty()
+    });
+    let (folder, elsewhere) = move_the_library(&fixture);
+    harness.activate("Inbox");
+    harness.wait_for_name("Button", "Try again");
+    std::fs::rename(&elsewhere, &folder).expect("the folder comes back");
+    harness.activate("Try again");
+    harness.wait_for_items(&["jay", "magpie"]);
+    arrows_reach_the_photos(&mut harness);
+}
+
+#[gpui::test]
 fn the_arrows_work_after_finding_the_library(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
     let (_, elsewhere) = move_the_library(&fixture);
