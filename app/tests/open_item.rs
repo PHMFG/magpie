@@ -1,6 +1,8 @@
 #[expect(dead_code, reason = "each test uses a part of the support code")]
 mod support;
 
+use std::path::Path;
+
 use gpui::{MouseButton, Pixels, Point, TestAppContext, point, px, size};
 use image::{Rgb, RgbImage};
 use rookery::store::{FolderId, ItemDetails, ItemId};
@@ -381,23 +383,23 @@ fn in_trash_the_menu_of_the_open_item_only_puts_it_back(cx: &mut TestAppContext)
     assert!(details(&fixture, items[0]).trashed_at.is_none());
 }
 
-#[gpui::test]
-fn the_failure_of_one_file_does_not_cover_the_next_photo(cx: &mut TestAppContext) {
-    let names: Vec<String> = (10..90).map(|number| format!("photo {number}")).collect();
-    let (fixture, _) = Fixture::with_photos(&[]);
-    for (position, name) in names.iter().enumerate() {
-        if position == names.len() / 2 {
-            fixture.add(&fixture.texts(1)[0]);
+fn pass_quickly_by(middle: &str, fixture: &Fixture, file: &Path, cx: &mut TestAppContext) {
+    for number in 10..90 {
+        if number == 50 {
+            fixture.add(file);
         }
-        fixture.add(&fixture.photo(name));
+        fixture.add(&fixture.photo(&format!("photo {number}")));
     }
-    let note = ["0".to_owned()];
     let mut harness = fixture.open(cx);
     harness.wait_for("the mosaic", |harness| !harness.items().is_empty());
     harness.tab_to("Items");
     harness.press("home");
     harness.press("enter");
-    while harness.names("Image") != note {
+    harness.wait_for("the first photo", |harness| {
+        harness.value("Slider", "Zoom").is_some()
+    });
+    let zoom = harness.value("Slider", "Zoom");
+    while harness.names("Image") != [middle] {
         harness.press("right");
     }
     for steps in 0..20 {
@@ -408,16 +410,69 @@ fn the_failure_of_one_file_does_not_cover_the_next_photo(cx: &mut TestAppContext
             harness.cx.update(|window, _| window.refresh());
         }
         harness.press_without_running("right");
-        harness.wait_for("the photo after the note", |harness| {
-            harness.names("Image") != note && harness.value("Slider", "Zoom").is_some()
+        harness.wait_for("the next photo", |harness| {
+            harness.names("Image") != [middle] && harness.value("Slider", "Zoom").is_some()
         });
         assert!(
             !harness.texts().contains(&"No picture to show".to_owned()),
             "covered after {steps} steps"
         );
+        assert_eq!(harness.value("Slider", "Zoom"), zoom, "after {steps} steps");
         harness.press("left");
-        harness.wait_for("the note", |harness| harness.names("Image") == note);
+        harness.wait_for("the one in the middle", |harness| {
+            harness.names("Image") == [middle]
+        });
     }
+}
+
+#[gpui::test]
+fn the_failure_of_one_file_does_not_cover_the_next_photo(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&[]);
+    let note = fixture.texts(1).remove(0);
+    pass_quickly_by("0", &fixture, &note, cx);
+}
+
+#[gpui::test]
+fn a_photo_that_opens_late_does_not_take_the_place_of_the_next(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&[]);
+    let large = fixture.folder().join("large.png");
+    RgbImage::from_pixel(900, 300, Rgb([58, 95, 138]))
+        .save(&large)
+        .expect("the temporary folder accepts writes");
+    pass_quickly_by("large", &fixture, &large, cx);
+}
+
+#[gpui::test]
+fn a_question_about_an_item_that_left_touches_no_other(cx: &mut TestAppContext) {
+    let names = ["crow", "jay", "magpie"];
+    let (fixture, items) = Fixture::with_photos(&names);
+    fixture.use_on_page("Birds.md", &items);
+    let mut harness = open_first(&fixture, &names, cx);
+    let open = harness.names("Image").remove(0);
+    harness.press("backspace");
+    harness.wait_for_name("Dialog", "Move 1 item to Trash?");
+    let position = names
+        .iter()
+        .position(|name| *name == open)
+        .expect("it is one of the three");
+    trash(&fixture, &items[position..=position]);
+    let toucan = fixture.photo("toucan");
+    harness.drop_files(PANEL_CENTER, &[toucan]);
+    harness.wait_for("the next item", |harness| {
+        harness
+            .names("Image")
+            .first()
+            .is_some_and(|name| *name != open)
+    });
+    harness.activate_in_dialog("Move to Trash");
+    harness.wait_for("the answer", |harness| !harness.names("Alert").is_empty());
+    let trashed = fixture
+        .library()
+        .reader()
+        .and_then(|reader| reader.summary())
+        .expect("the library answers")
+        .trashed;
+    assert_eq!(trashed, 1);
 }
 
 #[gpui::test]
