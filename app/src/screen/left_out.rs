@@ -293,9 +293,16 @@ fn summary(import: &Import, end: &ImportEnd, position: Option<&str>) -> Notice {
     };
     let left_out = format_number(import.left_out_count());
     match (end, import.failures()) {
-        (ImportEnd::Blocked(error), _) => Notice::error(format!(
-            "{added} before stopping, {left_out} left out: {error}"
-        )),
+        (ImportEnd::Blocked(error), _) => {
+            let last = match import.without_their_folder() {
+                0 => String::new(),
+                1 => ", the last one in the Inbox".to_owned(),
+                items => format!(", the last {} in the Inbox", format_number(items)),
+            };
+            Notice::error(format!(
+                "{added} before stopping{last}, {left_out} left out: {error}"
+            ))
+        }
         (ImportEnd::Canceled, _) => Notice::new(format!("Canceled. {added}, {left_out} left out.")),
         (ImportEnd::Completed, []) if import.total() == 0 => {
             Notice::new("There were no files to add.")

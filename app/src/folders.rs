@@ -214,9 +214,9 @@ pub enum Destination {
     Trash,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FolderContent {
-    pub items: usize,
+    pub items: HashSet<ItemId>,
     pub folders: usize,
 }
 
@@ -226,7 +226,7 @@ pub fn content_of(reader: &Reader, folder: FolderId) -> Result<FolderContent, Er
         return Err(Error::FolderNotFound);
     }
     Ok(FolderContent {
-        items: reader.count(&items_in(folder))?,
+        items: reader.item_ids(&items_in(folder))?.into_iter().collect(),
         folders: folders - 1,
     })
 }
@@ -236,26 +236,38 @@ pub struct DeletedFolder {
     pub parent: Option<FolderId>,
     pub folders: Vec<FolderId>,
     pub trashed: Vec<ItemId>,
+    pub late_in_inbox: usize,
 }
 
 pub fn delete(
     library: &mut Library,
     folder: FolderId,
     destination: Destination,
+    asked: &HashSet<ItemId>,
 ) -> Result<DeletedFolder, Error> {
     let reader = library.reader()?;
     let tree = FolderTree::read(&reader)?;
     let parent = tree.find(folder).ok_or(Error::FolderNotFound)?.parent;
     let folders: Vec<FolderId> = tree.subtree(folder).iter().map(|row| row.id).collect();
+    let (expected, late): (Vec<_>, Vec<_>) = reader
+        .item_ids(&items_in(folder))?
+        .into_iter()
+        .partition(|item| asked.contains(item));
     let trashed = match destination {
         Destination::Library => Vec::new(),
-        Destination::Trash => only_in(&reader, folder, &folders)?,
+        Destination::Trash => only_in(&reader, &expected, &folders)?
+            .into_iter()
+            .filter(|membership| !membership.is_in_use)
+            .map(|membership| membership.item)
+            .collect(),
     };
+    let late_in_inbox = only_in(&reader, &late, &folders)?.len();
     delete_with_items(library, folder, &trashed)?;
     Ok(DeletedFolder {
         parent,
         folders,
         trashed,
+        late_in_inbox,
     })
 }
 
@@ -287,20 +299,19 @@ impl DeletedFolder {
     }
 }
 
-fn only_in(reader: &Reader, folder: FolderId, deleted: &[FolderId]) -> Result<Vec<ItemId>, Error> {
-    let items = reader.item_ids(&items_in(folder))?;
-    let only_here = read_memberships(reader, &items)?
-        .into_iter()
-        .filter(|membership| {
-            !membership.is_in_use
-                && membership
-                    .folders
-                    .iter()
-                    .all(|folder| deleted.contains(folder))
-        })
-        .map(|membership| membership.item)
-        .collect();
-    Ok(only_here)
+fn only_in(
+    reader: &Reader,
+    items: &[ItemId],
+    folders: &[FolderId],
+) -> Result<Vec<Membership>, Error> {
+    let mut memberships = read_memberships(reader, items)?;
+    memberships.retain(|membership| {
+        membership
+            .folders
+            .iter()
+            .all(|folder| folders.contains(folder))
+    });
+    Ok(memberships)
 }
 
 fn items_in(folder: FolderId) -> Query {
@@ -350,12 +361,12 @@ fn remove_from_folders(library: &mut Library, links: &[FolderLink]) -> Result<()
 mod tests {
     use std::path::Path;
 
-    use rookery::store::{Author, FolderId, ItemId, Library, Query};
+    use rookery::store::{Author, FolderId, ItemId, Library};
     use tempfile::TempDir;
 
     use super::{
-        Destination, FolderChange, FolderContent, FolderLink, FolderTree, add, content_of,
-        create_with, delete, delete_with_items, move_items, remove,
+        DeletedFolder, Destination, FolderChange, FolderContent, FolderLink, FolderTree, add,
+        content_of, create_with, delete, delete_with_items, move_items, remove,
     };
     use crate::location::author;
     use crate::place::Place;
@@ -418,6 +429,18 @@ mod tests {
             self.counts()
                 .of_place(place)
                 .expect("the place has a count")
+        }
+
+        fn delete(&mut self, folder: FolderId, destination: Destination) -> DeletedFolder {
+            let asked = self.content_of(folder).items;
+            delete(&mut self.library, folder, destination, &asked).expect("the folder leaves")
+        }
+
+        fn content_of(&self, folder: FolderId) -> FolderContent {
+            self.library
+                .reader()
+                .and_then(|reader| content_of(&reader, folder))
+                .expect("the folder exists")
         }
 
         fn counts(&self) -> Counts {
@@ -536,8 +559,7 @@ mod tests {
         assert_eq!(count(&bench), [Some(0), Some(1), Some(1), Some(2)]);
         moved.undo(&mut bench.library).expect("the item comes back");
         assert_eq!(count(&bench), before);
-        let deleted =
-            delete(&mut bench.library, parent, Destination::Library).expect("the folder leaves");
+        let deleted = bench.delete(parent, Destination::Library);
         assert_eq!(count(&bench), [Some(2), None, None, Some(1)]);
         assert_eq!(bench.count_in(Place::All), 3);
         deleted
@@ -603,8 +625,7 @@ mod tests {
         Library::open(bench.library.folder(), Author::screen("notebook"))
             .and_then(|mut notebook| notebook.set_usages("Birds.md", &items[2..3]))
             .expect("the other app reports the use");
-        let deleted =
-            delete(&mut bench.library, parent, Destination::Trash).expect("the folder leaves");
+        let deleted = bench.delete(parent, Destination::Trash);
         let mut expected = vec![items[0], items[3]];
         let mut trashed = deleted.trashed.clone();
         expected.sort();
@@ -617,6 +638,48 @@ mod tests {
             .expect("the folder comes back with the items");
         assert_eq!(bench.count_in(Place::Folder(parent)), 4);
         assert_eq!(bench.count_in(Place::Trash), 0);
+    }
+
+    #[test]
+    fn what_arrives_after_the_question_stays_in_the_library() {
+        for destination in [Destination::Library, Destination::Trash] {
+            let mut bench = Workbench::new();
+            let items = bench.add(&["crow.txt", "jay.txt", "magpie.txt"]);
+            let birds = bench.create_folder("Birds", None);
+            let posters = bench.create_folder("Posters", None);
+            bench.put(&items[..1], birds);
+            let asked = bench.content_of(birds).items;
+            let inside = bench.create_folder("Songbirds", Some(birds));
+            bench.put(&items[1..], inside);
+            bench.put(&items[2..], posters);
+            let deleted =
+                delete(&mut bench.library, birds, destination, &asked).expect("the folder leaves");
+            let expected = match destination {
+                Destination::Library => Vec::new(),
+                Destination::Trash => items[..1].to_vec(),
+            };
+            assert_eq!(deleted.trashed, expected);
+            assert_eq!(deleted.late_in_inbox, 1);
+            assert_eq!(bench.count_in(Place::Trash), expected.len());
+            deleted
+                .restore(&mut bench.library)
+                .expect("the folder comes back with the items");
+            assert_eq!(bench.count_in(Place::Folder(birds)), 3);
+        }
+    }
+
+    #[test]
+    fn an_item_that_left_the_folder_after_the_question_stays() {
+        let mut bench = Workbench::new();
+        let items = bench.add(&["crow.txt", "magpie.txt"]);
+        let birds = bench.create_folder("Birds", None);
+        bench.put(&items, birds);
+        let asked = bench.content_of(birds).items;
+        remove(&mut bench.library, &items[1..], birds).expect("the item leaves the folder");
+        let deleted = delete(&mut bench.library, birds, Destination::Trash, &asked)
+            .expect("the folder leaves");
+        assert_eq!(deleted.trashed, items[..1]);
+        assert_eq!(deleted.late_in_inbox, 0);
     }
 
     #[test]
@@ -681,8 +744,7 @@ mod tests {
         let items = bench.add(&["crow.txt", "magpie.txt"]);
         let birds = bench.create_folder("Birds", None);
         bench.put(&items, birds);
-        let deleted =
-            delete(&mut bench.library, birds, Destination::Trash).expect("the folder leaves");
+        let deleted = bench.delete(birds, Destination::Trash);
         bench
             .library
             .restore_folder(birds)
@@ -702,16 +764,14 @@ mod tests {
         let child = bench.create_folder("Songbirds", Some(parent));
         bench.put(&items, parent);
         bench.put(&items[..1], child);
-        let reader = bench.library.reader().expect("the library opens");
-        let content = content_of(&reader, parent).expect("the folder exists");
         assert_eq!(
-            content,
+            bench.content_of(parent),
             FolderContent {
-                items: 2,
+                items: items.into_iter().collect(),
                 folders: 1
             }
         );
-        assert_eq!(reader.count(&Query::default()).ok(), Some(2));
+        assert_eq!(bench.count_in(Place::All), 2);
     }
 
     #[test]

@@ -19,16 +19,6 @@ const LEFT_OUT_QUESTION: &str = "Copy the list of what was left out?";
 const LONGER_THAN_A_NOTICE: Duration = Duration::from_secs(60);
 const FIRST_SIDEBAR_FOLDER: Point<Pixels> = point(px(60.0), px(298.0));
 
-fn texts(fixture: &Fixture, count: usize) -> Vec<PathBuf> {
-    (0..count)
-        .map(|number| {
-            let path = fixture.folder().join(format!("{number}.txt"));
-            std::fs::write(&path, number.to_string()).expect("the folder accepts writes");
-            path
-        })
-        .collect()
-}
-
 fn delete(files: &[PathBuf]) {
     for file in files {
         std::fs::remove_file(file).expect("the file exists");
@@ -172,7 +162,7 @@ fn the_shortcut_opens_the_file_chooser(cx: &mut TestAppContext) {
 #[gpui::test]
 fn five_hundred_files_are_all_added(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 500);
+    let files = fixture.texts(500);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
     harness.drop_files(PANEL_CENTER, &files);
@@ -183,7 +173,7 @@ fn five_hundred_files_are_all_added(cx: &mut TestAppContext) {
 #[gpui::test]
 fn canceling_midway_keeps_what_was_already_added(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 40);
+    let files = fixture.texts(40);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
     harness.activate("Import");
@@ -199,7 +189,7 @@ fn canceling_midway_keeps_what_was_already_added(cx: &mut TestAppContext) {
 #[gpui::test]
 fn what_arrives_during_an_import_waits_its_turn(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 24);
+    let files = fixture.texts(24);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
     harness.drop_files(PANEL_CENTER, &files[..20]);
@@ -213,7 +203,7 @@ fn what_arrives_during_an_import_waits_its_turn(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_missing_file_shows_in_the_notice(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let mut files = texts(&fixture, 2);
+    let mut files = fixture.texts(2);
     std::fs::remove_file(&files[0]).expect("the file exists");
     files.push(fixture.photo("crow"));
     let mut harness = fixture.open(cx);
@@ -231,7 +221,7 @@ fn a_missing_file_shows_in_the_notice(cx: &mut TestAppContext) {
 #[gpui::test]
 fn every_left_out_file_stays_on_screen_after_the_notice(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 5);
+    let files = fixture.texts(5);
     delete(&files[..3]);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
@@ -269,7 +259,7 @@ fn a_photo_without_permission_inside_the_folder_says_why(cx: &mut TestAppContext
 #[gpui::test]
 fn canceling_also_shows_what_had_failed(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 40);
+    let files = fixture.texts(40);
     delete(&files[..2]);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
@@ -286,7 +276,7 @@ fn canceling_also_shows_what_had_failed(cx: &mut TestAppContext) {
 #[gpui::test]
 fn after_canceling_you_can_see_what_was_not_reached(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 24);
+    let files = fixture.texts(24);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
     harness.activate("Import");
@@ -310,7 +300,7 @@ fn after_canceling_you_can_see_what_was_not_reached(cx: &mut TestAppContext) {
 #[gpui::test]
 fn copying_the_list_takes_each_path_and_reason(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 40);
+    let files = fixture.texts(40);
     delete(&files);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
@@ -329,7 +319,7 @@ fn copying_the_list_takes_each_path_and_reason(cx: &mut TestAppContext) {
 #[gpui::test]
 fn enter_as_the_list_opens_does_not_replace_the_clipboard(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 3);
+    let files = fixture.texts(3);
     delete(&files);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
@@ -347,7 +337,7 @@ fn enter_as_the_list_opens_does_not_replace_the_clipboard(cx: &mut TestAppContex
 #[gpui::test]
 fn a_list_closed_by_mistake_comes_back_from_the_file_menu(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 3);
+    let files = fixture.texts(3);
     delete(&files);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
@@ -374,7 +364,7 @@ fn a_list_closed_by_mistake_comes_back_from_the_file_menu(cx: &mut TestAppContex
 #[gpui::test]
 fn the_list_scrolls_with_the_keyboard(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 40);
+    let files = fixture.texts(40);
     delete(&files);
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
@@ -391,7 +381,7 @@ fn the_list_scrolls_with_the_keyboard(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_reason_for_stopping_stays_in_the_list_and_the_copy(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 24);
+    let files = fixture.texts(24);
     let black_birds = fixture
         .library()
         .create_folder("Black", None)
@@ -422,7 +412,7 @@ fn the_reason_for_stopping_stays_in_the_list_and_the_copy(cx: &mut TestAppContex
 #[gpui::test]
 fn the_list_has_what_was_dropped_if_the_library_does_not_open(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 2);
+    let files = fixture.texts(2);
     let library = fixture.library().folder().to_owned();
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);
@@ -440,7 +430,7 @@ fn the_list_has_what_was_dropped_if_the_library_does_not_open(cx: &mut TestAppCo
 #[gpui::test]
 fn the_second_list_waits_for_the_first_to_be_closed(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let mut files = texts(&fixture, 25);
+    let mut files = fixture.texts(25);
     let second = files.split_off(24);
     delete(&files[..1]);
     delete(&second);
@@ -495,7 +485,7 @@ fn the_file_menu_shows_what_every_import_left_out(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_library_that_vanishes_midway_shows_what_was_not_added(cx: &mut TestAppContext) {
     let (fixture, _) = Fixture::with_photos(&["magpie"]);
-    let files = texts(&fixture, 16);
+    let files = fixture.texts(16);
     let library = fixture.library().folder().to_owned();
     let mut harness = fixture.open(cx);
     harness.wait_for_items(&["magpie"]);

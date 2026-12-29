@@ -84,6 +84,17 @@ impl Fixture {
         path
     }
 
+    pub fn texts(&self, count: usize) -> Vec<PathBuf> {
+        (0..count)
+            .map(|number| {
+                let path = self.temp_dir.path().join(format!("{number}.txt"));
+                std::fs::write(&path, number.to_string())
+                    .expect("the temporary folder accepts writes");
+                path
+            })
+            .collect()
+    }
+
     pub fn open(&self, cx: &mut TestAppContext) -> Harness {
         cx.executor().allow_parking();
         cx.update(|cx| open(self.location(), Watch::Off, cx));
@@ -146,6 +157,14 @@ impl Harness {
 
     pub fn names(&mut self, role: &str) -> Vec<String> {
         labels_in(&self.tree(), role)
+    }
+
+    pub fn current_names(&mut self, role: &str) -> Vec<String> {
+        labels_in(&self.current_tree(), role)
+    }
+
+    pub fn current_descriptions(&mut self, role: &str) -> Vec<String> {
+        fields_in(&self.current_tree(), role, "description")
     }
 
     pub fn texts(&mut self) -> Vec<String> {
@@ -316,6 +335,15 @@ impl Harness {
 
     pub fn wait_for_items(&mut self, names: &[&str]) {
         self.wait_for(&format!("{names:?}"), |harness| harness.items() == names);
+    }
+
+    pub fn wait_for_start(&mut self, role: &str, start: &str) {
+        self.wait_for(start, |harness| {
+            harness
+                .names(role)
+                .iter()
+                .any(|written| written.starts_with(start))
+        });
     }
 
     pub fn wait_for_name(&mut self, role: &str, name: &str) {
