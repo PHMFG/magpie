@@ -1,6 +1,8 @@
 #[expect(dead_code, reason = "each test uses a part of the support code")]
 mod support;
 
+use std::path::PathBuf;
+
 use std::io::Cursor;
 use std::time::Duration;
 
@@ -347,4 +349,78 @@ fn pressing_delete_twice_asks_once(cx: &mut TestAppContext) {
     assert!(harness.names("Dialog").is_empty());
     assert_eq!(harness.focused().as_deref(), Some("Items"));
     assert_nothing_changed(&fixture, &mut harness, "esc");
+}
+
+fn move_the_library(fixture: &Fixture) -> (PathBuf, PathBuf) {
+    let folder = fixture
+        .location()
+        .known_path()
+        .expect("the library was created");
+    let elsewhere = fixture.folder().join("elsewhere");
+    std::fs::rename(&folder, &elsewhere).expect("the folder is renamed");
+    (folder, elsewhere)
+}
+
+fn arrows_reach_the_photos(harness: &mut Harness) {
+    assert_eq!(harness.focused().as_deref(), Some("Items"));
+    harness.press("end");
+    assert_eq!(harness.selected().len(), 1);
+}
+
+#[gpui::test]
+fn the_arrows_work_as_soon_as_the_app_opens(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&["jay", "magpie"]);
+    arrows_reach_the_photos(&mut harness);
+}
+
+#[gpui::test]
+fn the_arrows_work_after_the_first_files_create_the_library(cx: &mut TestAppContext) {
+    let fixture = Fixture::empty();
+    let magpie_photo = fixture.photo("magpie");
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Choose files");
+    harness.activate("Choose files");
+    harness.answer_path_prompt(Some(vec![magpie_photo]));
+    harness.wait_for_items(&["magpie"]);
+    arrows_reach_the_photos(&mut harness);
+}
+
+#[gpui::test]
+fn the_arrows_work_after_try_again(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
+    let (folder, elsewhere) = move_the_library(&fixture);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Try again");
+    std::fs::rename(&elsewhere, &folder).expect("the folder comes back");
+    harness.activate("Try again");
+    harness.wait_for_items(&["jay", "magpie"]);
+    arrows_reach_the_photos(&mut harness);
+}
+
+#[gpui::test]
+fn the_arrows_work_after_finding_the_library(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
+    let (_, elsewhere) = move_the_library(&fixture);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Find the library");
+    harness.activate("Find the library");
+    harness.answer_path_prompt(Some(vec![elsewhere]));
+    harness.wait_for_items(&["jay", "magpie"]);
+    arrows_reach_the_photos(&mut harness);
+}
+
+#[gpui::test]
+fn the_focus_the_person_moved_while_the_library_opens_stays(cx: &mut TestAppContext) {
+    let (fixture, _) = Fixture::with_photos(&["jay", "magpie"]);
+    let (folder, elsewhere) = move_the_library(&fixture);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_name("Button", "Try again");
+    std::fs::rename(&elsewhere, &folder).expect("the folder comes back");
+    harness.tab_to("Try again");
+    harness.press_without_running("enter");
+    harness.press_without_running("tab");
+    harness.wait_for_items(&["jay", "magpie"]);
+    assert_eq!(harness.focused().as_deref(), Some("Hide sidebar"));
 }

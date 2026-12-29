@@ -167,6 +167,7 @@ impl Screen {
         self.place = snapshot.place;
         self.set_state(ScreenState::Open(Box::new(snapshot)), cx);
         self.follow_open_item(window, cx);
+        self.focus_photos_if_free(window, cx);
     }
 
     pub(super) fn create_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
