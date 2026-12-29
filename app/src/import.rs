@@ -208,7 +208,7 @@ impl Import {
 const fn blocks_the_rest(error: &Error) -> bool {
     matches!(
         error,
-        Error::DiskFull { .. } | Error::LibraryNotFound { .. }
+        Error::DiskFull { .. } | Error::LibraryInUse | Error::LibraryNotFound { .. }
     )
 }
 
@@ -568,6 +568,21 @@ mod tests {
         assert!(ready.is_empty());
         assert!(matches!(blocker, Some(Error::DiskFull { .. })));
         assert_eq!(import.left_out_count(), 2);
+        assert_eq!(paths(import.into_left_out()), sources);
+    }
+
+    #[test]
+    fn a_library_in_use_stops_the_rest_without_a_failure_for_each_file() {
+        let bench = Workbench::new();
+        let sources: Vec<PathBuf> = (0..=FILES_PER_STEP)
+            .map(|number| bench.write_file(&format!("{number}.txt")))
+            .collect();
+        let mut import = bench.new_import(&sources);
+        let step: Vec<_> = import.pending.by_ref().take(FILES_PER_STEP).collect();
+        let prepared = step.iter().map(|_| Err(Error::LibraryInUse)).collect();
+        let (_, _, blocker) = import.split(step, prepared);
+        assert!(matches!(blocker, Some(Error::LibraryInUse)));
+        assert!(import.failures().is_empty());
         assert_eq!(paths(import.into_left_out()), sources);
     }
 
