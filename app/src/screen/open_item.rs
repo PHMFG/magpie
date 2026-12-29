@@ -48,6 +48,7 @@ pub fn create_viewer(cx: &mut Context<Screen>) -> Entity<ImageViewer> {
 
 impl Screen {
     pub(super) fn open(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.selected_before_open = self.selected(cx);
         self.show_item(index, cx);
         if self.open_item.is_some() {
             darken(cx);
@@ -76,6 +77,7 @@ impl Screen {
         if let Some(photo) = self.mosaic.read(cx).photo(index) {
             return self.show_photo(photo, sequence, cx);
         }
+        self.viewer.update(cx, |viewer, cx| viewer.clear(cx));
         let (folder, names) = (self.library_folder.clone(), self.names.clone());
         let naming = cx.background_spawn(async move {
             let reader = Reader::open(&*folder?).ok()?;
@@ -99,8 +101,21 @@ impl Screen {
     }
 
     fn close_item(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.restore_selection(cx);
         self.leave_item(cx);
         self.mosaic.focus_handle(cx).focus(window, cx);
+    }
+
+    fn restore_selection(&mut self, cx: &mut Context<Self>) {
+        let before = std::mem::take(&mut self.selected_before_open);
+        let (Some(open_item), ScreenState::Open(snapshot)) = (self.open_item, &self.state) else {
+            return;
+        };
+        if before.contains(&open_item.sequence) {
+            let selection = snapshot.list.selection_of(&before);
+            self.mosaic
+                .update(cx, |mosaic, cx| mosaic.set_selection(selection, cx));
+        }
     }
 
     pub(super) fn leave_item(&mut self, cx: &mut Context<Self>) {
@@ -115,7 +130,7 @@ impl Screen {
         cx.notify();
     }
 
-    pub(super) fn follow_open_item(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn follow_open_item(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ScreenState::Open(snapshot) = &self.state else {
             return self.leave_item(cx);
         };
@@ -129,6 +144,9 @@ impl Screen {
                     return self.leave_item(cx);
                 };
                 let index = open_item.index.min(last);
+                if self.menu.read(cx).is_open() {
+                    self.menu.update(cx, |menu, cx| menu.close(window, cx));
+                }
                 self.show_item(index, cx);
             }
         }

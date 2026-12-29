@@ -380,3 +380,111 @@ fn in_trash_the_menu_of_the_open_item_only_puts_it_back(cx: &mut TestAppContext)
     harness.wait_for("the item to leave Trash", |harness| !is_open(harness));
     assert!(details(&fixture, items[0]).trashed_at.is_none());
 }
+
+#[gpui::test]
+fn the_failure_of_one_file_does_not_cover_the_next_photo(cx: &mut TestAppContext) {
+    let names: Vec<String> = (10..90).map(|number| format!("photo {number}")).collect();
+    let (fixture, _) = Fixture::with_photos(&[]);
+    for (position, name) in names.iter().enumerate() {
+        if position == names.len() / 2 {
+            fixture.add(&fixture.texts(1)[0]);
+        }
+        fixture.add(&fixture.photo(name));
+    }
+    let note = ["0".to_owned()];
+    let mut harness = fixture.open(cx);
+    harness.wait_for("the mosaic", |harness| !harness.items().is_empty());
+    harness.tab_to("Items");
+    harness.press("home");
+    harness.press("enter");
+    while harness.names("Image") != note {
+        harness.press("right");
+    }
+    for steps in 0..20 {
+        harness.press("left");
+        harness.press_without_running("right");
+        for _ in 0..steps {
+            harness.cx.executor().tick();
+            harness.cx.update(|window, _| window.refresh());
+        }
+        harness.press_without_running("right");
+        harness.wait_for("the photo after the note", |harness| {
+            harness.names("Image") != note && harness.value("Slider", "Zoom").is_some()
+        });
+        assert!(
+            !harness.texts().contains(&"No picture to show".to_owned()),
+            "covered after {steps} steps"
+        );
+        harness.press("left");
+        harness.wait_for("the note", |harness| harness.names("Image") == note);
+    }
+}
+
+#[gpui::test]
+fn the_menu_closes_when_its_item_leaves(cx: &mut TestAppContext) {
+    for from_button in [false, true] {
+        let names = ["crow", "jay", "magpie"];
+        let (fixture, items) = Fixture::with_photos(&names);
+        let mut harness = open_first(&fixture, &names, cx);
+        let open = harness.names("Image").remove(0);
+        if from_button {
+            open_item_menu(&mut harness);
+        } else {
+            harness.press("f");
+            harness.wait_for_name("MenuItem", "New folder");
+        }
+        let position = names
+            .iter()
+            .position(|name| *name == open)
+            .expect("it is one of the three");
+        trash(&fixture, &items[position..=position]);
+        let toucan = fixture.photo("toucan");
+        harness.drop_files(PANEL_CENTER, &[toucan]);
+        harness.wait_for("the next item", |harness| {
+            harness
+                .names("Image")
+                .first()
+                .is_some_and(|name| *name != open)
+        });
+        assert!(harness.names("MenuItem").is_empty());
+        let next = harness.names("Image");
+        harness.press("right");
+        harness.wait_for("the arrows to work", |harness| {
+            harness.names("Image") != next && !harness.names("Image").is_empty()
+        });
+    }
+}
+
+#[gpui::test]
+fn closing_gives_back_the_selection_the_item_was_part_of(cx: &mut TestAppContext) {
+    let names = ["crow", "jay", "magpie", "raven", "wren"];
+    let (fixture, _) = Fixture::with_photos(&names);
+    let mut harness = fixture.open(cx);
+    harness.wait_for_items(&names);
+    harness.tab_to("Items");
+    harness.press("home");
+    harness.press("shift-right");
+    harness.press("shift-right");
+    let mut selected = harness.selected();
+    selected.sort();
+    assert_eq!(selected.len(), 3);
+    harness.press("enter");
+    harness.wait_for("the item to open", |harness| {
+        !harness.names("Image").is_empty()
+    });
+    harness.press("escape");
+    harness.wait_for_items(&names);
+    let mut after = harness.selected();
+    after.sort();
+    assert_eq!(after, selected);
+    harness.press("enter");
+    while let [open] = harness.names("Image").as_slice()
+        && selected.contains(open)
+    {
+        harness.press("right");
+    }
+    let last = harness.names("Image");
+    harness.press("escape");
+    harness.wait_for_items(&names);
+    assert_eq!(harness.selected(), last);
+}
