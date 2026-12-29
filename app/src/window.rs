@@ -41,9 +41,17 @@ pub fn prepare(mode: ColorMode, cx: &mut App) -> gpui::Result<()> {
     Ok(())
 }
 
+pub fn darken(cx: &mut App) {
+    set_appearance(cx, Appearance::Dark);
+}
+
+pub fn follow_macos(cx: &mut App) {
+    set_appearance(cx, Appearance::System);
+}
+
 pub fn open(location: Location, watch: Watch, cx: &mut App) {
     prepare(ColorMode::Light, cx).expect("the fonts come with the package");
-    set_appearance(cx, Appearance::System);
+    follow_macos(cx);
     install_menu(cx);
     let opening = cx.open_window(options(cx), move |window, cx| {
         follow_system(window, cx);

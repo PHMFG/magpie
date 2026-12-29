@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    ExternalPaths, FileDropEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels,
-    PlatformInput, Point, TestAppContext, VisualTestContext,
+    ExternalPaths, FileDropEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
+    MouseUpEvent, Pixels, PlatformInput, Point, TestAppContext, VisualTestContext,
 };
 use image::{Rgb, RgbImage};
 use magpie::{APP, Location, Watch, open};
@@ -82,6 +82,17 @@ impl Fixture {
             .save(&path)
             .expect("the temporary folder accepts writes");
         path
+    }
+
+    pub fn texts(&self, count: usize) -> Vec<PathBuf> {
+        (0..count)
+            .map(|number| {
+                let path = self.temp_dir.path().join(format!("{number}.txt"));
+                std::fs::write(&path, number.to_string())
+                    .expect("the temporary folder accepts writes");
+                path
+            })
+            .collect()
     }
 
     pub fn open(&self, cx: &mut TestAppContext) -> Harness {
@@ -260,6 +271,24 @@ impl Harness {
         self.cx.simulate_mouse_move(position, None, no_modifiers);
         self.cx.simulate_mouse_down(position, button, no_modifiers);
         self.cx.simulate_mouse_up(position, button, no_modifiers);
+    }
+
+    pub fn double_click(&mut self, position: Point<Pixels>) {
+        for click_count in [1, 2] {
+            self.cx.simulate_event(MouseDownEvent {
+                button: MouseButton::Left,
+                position,
+                modifiers: Modifiers::default(),
+                click_count,
+                first_mouse: false,
+            });
+            self.cx.simulate_event(MouseUpEvent {
+                button: MouseButton::Left,
+                position,
+                modifiers: Modifiers::default(),
+                click_count,
+            });
+        }
     }
 
     pub fn press_down(&mut self, position: Point<Pixels>) {

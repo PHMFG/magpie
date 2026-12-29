@@ -5,6 +5,7 @@ mod inspector;
 mod left_out;
 mod menu;
 mod moved;
+mod open_item;
 mod paste;
 mod question;
 mod reading;
@@ -24,12 +25,13 @@ use gpui::{
 };
 use rookery::store::{Error, FolderId, Sequence};
 use rookery::ui::{
-    Breakpoint, Button, Captions, ColumnState, Dialog, EmptyState, Icon, Mosaic, MosaicEvent,
-    Notice, Notices, Overlay, PopupMenu, WindowFrame, actions,
+    Breakpoint, Button, Captions, ColumnState, Dialog, EmptyState, Icon, ImageViewer, Mosaic,
+    MosaicEvent, Notice, Notices, Overlay, PopupMenu, WindowFrame, actions,
 };
 
 use self::arrivals::{Arrival, FileDrag, ImportState};
 use self::left_out::Report;
+use self::open_item::OpenItem;
 use crate::list::NoItems;
 use crate::location::Location;
 use crate::names::CaptionCache;
@@ -70,6 +72,9 @@ pub struct Screen {
     sidebar_entry: FocusHandle,
     focus_before_sidebar: Option<FocusHandle>,
     mosaic: Entity<Mosaic>,
+    viewer: Entity<ImageViewer>,
+    open_item: Option<OpenItem>,
+    name_task: Task<()>,
     notices: Entity<Notices>,
     notice_kind: NoticeKind,
     import_task: Task<()>,
@@ -111,7 +116,8 @@ impl Screen {
             |screen, _, event, window, cx| match event {
                 MosaicEvent::SelectionChanged => cx.notify(),
                 MosaicEvent::MenuRequested(point) => screen.open_menu(*point, window, cx),
-                MosaicEvent::Opened(_) | MosaicEvent::PreviewRequested(_) => {}
+                MosaicEvent::Opened(index) => screen.open(*index, window, cx),
+                MosaicEvent::PreviewRequested(_) => {}
             },
         )
         .detach();
@@ -141,6 +147,9 @@ impl Screen {
             sidebar_entry,
             focus_before_sidebar: None,
             mosaic,
+            viewer: open_item::create_viewer(cx),
+            open_item: None,
+            name_task: Task::ready(()),
             notices: cx.new(Notices::new),
             notice_kind: NoticeKind::Other,
             import_task: Task::ready(()),
@@ -166,6 +175,9 @@ impl Screen {
     }
 
     fn set_state(&mut self, new: ScreenState, cx: &mut Context<Self>) {
+        if !matches!(new, ScreenState::Open(_)) {
+            self.leave_item(cx);
+        }
         self.state = new;
         cx.notify();
     }
@@ -196,6 +208,7 @@ impl Screen {
 
     fn go_to(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
         self.overlay = Overlay::Nothing;
+        self.leave_item(cx);
         self.place = place;
         self.read_place(window, cx);
         cx.notify();
@@ -249,10 +262,11 @@ impl Screen {
     }
 
     fn items_view(&self) -> Div {
-        div()
-            .size_full()
-            .key_context(ITEMS_CONTEXT)
-            .child(self.mosaic.clone())
+        let items = div().size_full().key_context(ITEMS_CONTEXT);
+        match self.open_item {
+            Some(open_item) => items.child(self.open_item_view(open_item)),
+            None => items.child(self.mosaic.clone()),
+        }
     }
 
     fn frame(&self, window: &Window, cx: &mut Context<Self>) -> WindowFrame {
@@ -282,6 +296,9 @@ impl Screen {
             .inspector(inspector::summary(snapshot, counts, selected));
         if self.is_sidebar_hidden(breakpoint) {
             frame = frame.tool(toolbar::show_sidebar_button(cx));
+        }
+        if let Some(open_item) = self.open_item {
+            return self.with_open_item_tools(frame, open_item, snapshot, breakpoint, cx);
         }
         frame = frame.tool(toolbar::title(snapshot, cx));
         if let Place::Folder(folder) = snapshot.place {
@@ -336,7 +353,7 @@ impl Screen {
                 }))
             })
             .when(!self.is_photo_area_covered(window), |screen| {
-                Self::with_photo_shortcuts(screen, cx)
+                self.with_open_item_keys(Self::with_photo_shortcuts(screen, cx), cx)
             })
             .child(content)
             .child(self.notices.clone())

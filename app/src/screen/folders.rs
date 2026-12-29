@@ -253,6 +253,9 @@ impl Screen {
     }
 
     fn departure_of_selection(&self, cx: &App) -> Option<Departure> {
+        if self.open_item.is_some() {
+            return None;
+        }
         let mosaic = self.mosaic.read(cx);
         let photo = mosaic
             .selection()

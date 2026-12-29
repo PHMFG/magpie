@@ -1,9 +1,10 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
+use gpui::Bounds;
 use rookery::store::{ItemEntry, Reader, Sequence};
 use rookery::tokens::{Color, neutral};
-use rookery::ui::{Selection, Tile, TileSource};
+use rookery::ui::{Photo, Selection, Tile, TileSource};
 
 use crate::names::{Caption, CaptionCache};
 
@@ -30,6 +31,23 @@ impl ItemList {
 
     pub fn count(&self) -> usize {
         self.entries.len()
+    }
+
+    pub fn sequence(&self, index: usize) -> Option<Sequence> {
+        self.entries.get(index).map(|entry| entry.sequence)
+    }
+
+    pub fn position(&self, sequence: Sequence) -> Option<usize> {
+        self.sequences().position(|listed| listed == sequence)
+    }
+
+    pub fn photo(&self, index: usize) -> Photo {
+        let Tile {
+            width,
+            height,
+            color,
+        } = self.tile(index);
+        Photo::new(self.name(index), color, Bounds::default(), height / width)
     }
 
     pub fn selected_sequences(&self, selection: &Selection) -> HashSet<Sequence> {
