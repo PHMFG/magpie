@@ -21,6 +21,7 @@ impl Screen {
         open: impl FnOnce(&Location) -> Result<Option<PathBuf>, Error> + Send + 'static,
     ) {
         self.close();
+        self.leave_item(cx);
         let (location, place, names) = (self.location.clone(), self.place, self.names.clone());
         let opening = cx.background_spawn(async move {
             let Some(folder) = open(&location)? else {
@@ -155,13 +156,17 @@ impl Screen {
                     }
                 });
             }
-            _ => self.mosaic.update(cx, |mosaic, cx| {
-                mosaic.set_source(new, window, cx);
-                mosaic.scroll_to(0.0, cx);
-            }),
+            _ => {
+                self.leave_item(cx);
+                self.mosaic.update(cx, |mosaic, cx| {
+                    mosaic.set_source(new, window, cx);
+                    mosaic.scroll_to(0.0, cx);
+                });
+            }
         }
         self.place = snapshot.place;
         self.set_state(ScreenState::Open(Box::new(snapshot)), cx);
+        self.follow_open_item(window, cx);
     }
 
     pub(super) fn create_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {

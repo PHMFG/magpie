@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyWindowHandle, ClipboardItem, ExternalPaths, FileDropEvent, HeadlessAppContext, Image,
-    ImageFormat, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    PlatformInput, Point, point, px, size,
+    ImageFormat, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, PlatformInput, Point, point, px, size,
 };
 use magpie::{APP, Location, Watch, prepare, root};
 use rookery::cli::create_sample;
@@ -412,6 +412,30 @@ fn capture_folders(temp_dir: &Path, output: &str) -> Outcome<()> {
     Ok(())
 }
 
+fn press(window: AnyWindowHandle, key: &'static str, cx: &mut HeadlessAppContext) -> Outcome<()> {
+    let keystroke = Keystroke::parse(key)?;
+    cx.update_window(window, |_, window, cx| {
+        window.dispatch_keystroke(keystroke, cx);
+    })?;
+    settle(window, cx)
+}
+
+fn capture_open_item(temp_dir: &Path, output: &str) -> Outcome<()> {
+    let mut cx = headless()?;
+    for (size, width, height) in WINDOW_SIZES {
+        for (mode, name) in COLOR_MODES {
+            let window = open_window(temp_dir, (width, height), &mut cx)?;
+            cx.update(|cx| set_color_mode(cx, mode));
+            settle(window, &mut cx)?;
+            click(window, MouseButton::Left, FIRST_PHOTO, &mut cx)?;
+            press(window, "enter", &mut cx)?;
+            cx.capture_screenshot(window)?
+                .save(format!("{output}-open-{size}-{name}.png"))?;
+        }
+    }
+    Ok(())
+}
+
 fn with_sample(temp_dir: &Path) -> Outcome<()> {
     let location = Location::temporary(temp_dir);
     if location.known_path().is_none() {
@@ -451,6 +475,10 @@ fn main() -> Outcome<()> {
             with_sample(sample.as_ref())?;
             capture_folders(sample.as_ref(), output)
         }
+        [output, "--sample", sample, "open"] => {
+            with_sample(sample.as_ref())?;
+            capture_open_item(sample.as_ref(), output)
+        }
         [output, "--sample", sample, "paste"] => {
             with_sample(sample.as_ref())?;
             capture_paste(sample.as_ref(), output)
@@ -460,7 +488,7 @@ fn main() -> Outcome<()> {
             capture(temp_dir.path(), output)
         }
         _ => Err(
-            "usage: photo OUTPUT [PHOTOS | --empty | --sample FOLDER [import | left-out | trash | folders | paste]]"
+            "usage: photo OUTPUT [PHOTOS | --empty | --sample FOLDER [import | left-out | trash | folders | paste | open]]"
                 .into(),
         ),
     }

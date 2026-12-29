@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -13,7 +14,7 @@ use rookery::ui::{
     TextField, ThemeExt, fly_to,
 };
 
-use super::menu::on_screen;
+use super::menu::{on_items, on_screen};
 use super::moved::MovedItems;
 use super::{Screen, ScreenState};
 use crate::folders::{
@@ -88,8 +89,8 @@ impl Render for DestinationChoice {
             SegmentedControl::new("destination", "What to do with the items", selected),
             |options, (_, name, _)| options.option(*name),
         );
-        let choose = cx.processor(|choice: &mut Self, qual: usize, _, cx| {
-            choice.destination = DESTINATIONS[qual].0;
+        let choose = cx.processor(|choice: &mut Self, chosen: usize, _, cx| {
+            choice.destination = DESTINATIONS[chosen].0;
             cx.notify();
         });
         div()
@@ -254,6 +255,9 @@ impl Screen {
     }
 
     fn departure_of_selection(&self, cx: &App) -> Option<Departure> {
+        if self.open_item.is_some() {
+            return None;
+        }
         let mosaic = self.mosaic.read(cx);
         let photo = mosaic
             .selection()
@@ -265,11 +269,15 @@ impl Screen {
         })
     }
 
-    pub(super) fn folder_entries(&self, cx: &Context<Self>) -> Vec<MenuEntry> {
+    pub(super) fn folder_entries(
+        &self,
+        asked: &Rc<HashSet<Sequence>>,
+        cx: &Context<Self>,
+    ) -> Vec<MenuEntry> {
         let add = MenuCommand::new("Add to folder")
             .icon(Icon::Folder)
             .shortcut("F")
-            .submenu(self.folder_choices(TransferMode::Add, cx));
+            .submenu(self.folder_choices(TransferMode::Add, asked, cx));
         let Place::Folder(opened) = self.place else {
             return vec![add.into()];
         };
@@ -278,21 +286,26 @@ impl Screen {
             add.into(),
             MenuCommand::new("Move to folder")
                 .icon(Icon::Right)
-                .submenu(self.folder_choices(move_items, cx))
+                .submenu(self.folder_choices(move_items, asked, cx))
                 .into(),
             MenuCommand::new(format!("Remove from {}", self.folder_name(opened)))
                 .icon(Icon::Minus)
-                .on_choose(on_screen(cx, move |screen, window, cx| {
+                .on_choose(on_items(cx, asked, move |screen, window, cx| {
                     screen.remove_selected(opened, window, cx);
                 }))
                 .into(),
         ]
     }
 
-    fn folder_choices(&self, mode: TransferMode, cx: &Context<Self>) -> Vec<MenuEntry> {
+    fn folder_choices(
+        &self,
+        mode: TransferMode,
+        asked: &Rc<HashSet<Sequence>>,
+        cx: &Context<Self>,
+    ) -> Vec<MenuEntry> {
         let new = MenuCommand::new(NEW_FOLDER)
             .icon(Icon::Plus)
-            .on_choose(on_screen(cx, move |screen, window, cx| {
+            .on_choose(on_items(cx, asked, move |screen, window, cx| {
                 screen.ask_name_for_selection(mode, window, cx);
             }));
         let mut entries = vec![new.into()];
@@ -308,7 +321,7 @@ impl Screen {
             entries.push(
                 MenuCommand::new(tree.name_with_parent(row))
                     .icon(Icon::Folder)
-                    .on_choose(on_screen(cx, move |screen, window, cx| {
+                    .on_choose(on_items(cx, asked, move |screen, window, cx| {
                         screen.move_to_folder(mode, folder, window, cx);
                     }))
                     .into(),
@@ -318,14 +331,15 @@ impl Screen {
     }
 
     pub(super) fn choose_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.place == Place::Trash || self.selected(cx).is_empty() {
+        let asked = Rc::new(self.selected(cx));
+        if self.place == Place::Trash || asked.is_empty() {
             return;
         }
         let point = self.departure_of_selection(cx).map_or_else(
             || Bounds::new(Point::default(), window.viewport_size()).center(),
             |departure| departure.bounds.center(),
         );
-        let entries = self.folder_choices(TransferMode::Add, cx);
+        let entries = self.folder_choices(TransferMode::Add, &asked, cx);
         self.show_menu(entries, point, window, cx);
     }
 
@@ -739,8 +753,8 @@ fn describe_content(item_count: usize, folder_count: usize) -> String {
 
 pub fn folder_button(folder: FolderId, cx: &mut Context<Screen>) -> IconButton {
     IconButton::new("folder-options", Icon::Options, "Folder actions").on_click(cx.listener(
-        move |screen, clique: &ClickEvent, window, cx| {
-            screen.open_folder_menu(folder, clique.position(), window, cx);
+        move |screen, click: &ClickEvent, window, cx| {
+            screen.open_folder_menu(folder, click.position(), window, cx);
         },
     ))
 }
